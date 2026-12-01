@@ -49,3 +49,17 @@ Integratietests en `test-e2e` (eigen PostgreSQL via `.forgejo/testdatabase.sh`),
 - Manifest en README noemen nog `ghcr.io`, terwijl releases naar het Forgejo-register gaan.
 - Strikte manifestvalidatie is een CI-eis: elke manifestwijziging eerst `make manifest`.
 - Niets op een echte NAS gevalideerd; alleen een Hub-simulator.
+
+## CI-belasting
+
+- `[skip ci]` in de commitmelding alleen bij commits zonder code- of configwijziging (alleen notities of docs die
+  geen job leest). Raakt een commit code, workflows, manifesten, schema's, `tools/`, `deploy/`, `design/` of `docs/`
+  (tests lezen `docs/MANIFESTSTANDAARD.md`, `docs/adr/`, `docs/platform-v2/` en `docs/openapi/`), dan nooit `[skip ci]`.
+- `ci.yml` slaat alleen `.lokaal/**`, `README.md`, `CLAUDE.md` en `CHANGELOG.md` in de repowortel over.
+- De zware jobs `statuspagina-ui` (Chromium) en `image` (image bouwen + image-E2E) draaien alleen bij een PR, een push
+  naar `main` of `hotfix-*`, tags en `workflow_dispatch`. Op `ccr-*` en taakbranches draait bij een push alleen `python`
+  (lint, mypy, manifest, unit, integratie, dienst-E2E, contract-/Peil-drift, pip-audit). `release.yml` is ongewijzigd.
+- Afvinkroute: definitief afvinken op ccr vereist een groene `workflow_dispatch`-run met de volledige set:
+  `.lokaal/forgejo/ci.sh start appstore-en-fork ccr-c133d7a0-kuz1cv ci.yml` en daarna
+  `VOLLEDIG=1 .lokaal/forgejo/ci.sh wacht appstore-en-fork <getoonde tip-sha>` (rc=0), of de groene PR. Nooit
+  `release.yml` dispatchen. Een handmatige run wordt nooit door een push geannuleerd.
