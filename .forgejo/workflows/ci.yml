@@ -2,12 +2,17 @@ name: ci
 on:
   push:
     branches: ["**"]
+    # Alleen bestanden die geen job of test leest (docs/** en de meeste .md worden door tests gelezen).
+    paths-ignore: [".lokaal/**", "README.md", "CLAUDE.md", "CHANGELOG.md"]
   pull_request:
+    paths-ignore: [".lokaal/**", "README.md", "CLAUDE.md", "CHANGELOG.md"]
+  workflow_dispatch:
 permissions:
   contents: read
+# Op ccr/taakbranches annuleert een nieuwe push de vorige; nooit op main, hotfix-*, tags of een handmatige run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/hotfix-') }}
 
 jobs:
   python:
@@ -109,6 +114,8 @@ jobs:
   statuspagina-ui:
     # statuspagina in Peil (ONTWERPTAAL §12/§13.2): de echte app rendert elke toestand (Hub-simulator, PostgreSQL);
     # Chromium toetst axe-core = 0, geen overloop op 320–1440 px, CSP zonder JS, doelen ≥ 44 px, tekst ≥ 14 px, focus
+    # zwaar: alleen op PR, push main/hotfix-*, tags en workflow_dispatch (op ccr/taakbranches alleen 'python')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -156,6 +163,8 @@ jobs:
         run: bash .forgejo/testdatabase.sh stop
 
   image:
+    # zwaar: alleen op PR, push main/hotfix-*, tags en workflow_dispatch (op ccr/taakbranches alleen 'python')
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: python
