@@ -39,6 +39,45 @@
         "title": "AdoptRequest",
         "type": "object"
       },
+      "CheckBody": {
+        "additionalProperties": false,
+        "description": "Uitkomst van de controles op één synchronisatiecommit. Alleen de volledige 40-hex-SHA wordt geaccepteerd.",
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Digest"
+          },
+          "status": {
+            "enum": [
+              "geslaagd",
+              "mislukt",
+              "loopt",
+              "onbekend"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "status"
+        ],
+        "title": "CheckBody",
+        "type": "object"
+      },
       "CheckUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -353,6 +392,42 @@
               }
             ],
             "title": "App Name"
+          },
+          "fork_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fork Commit"
+          },
+          "fork_key": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fork Key"
+          },
+          "image_digest": {
+            "anyOf": [
+              {
+                "pattern": "^sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Digest"
           },
           "inventory": {
             "anyOf": [
@@ -1600,6 +1675,99 @@
         ]
       }
     },
+    "/catalog/v1/forks/{key}/controles": {
+      "get": {
+        "operationId": "list_checks_catalog_v1_forks__key__controles_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Checks Catalog V1 Forks  Key  Controles Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Controle-uitkomsten per synchronisatiecommit (nieuwste eerst)",
+        "tags": [
+          "forkregister"
+        ]
+      },
+      "post": {
+        "description": "Bron van de uitkomst is de synchronisatie-workflow; de dienst leest GitHub niet zelf (geen toegangssleutel). Zonder vastgelegde uitkomst is de status `onbekend`, nooit `geslaagd`.",
+        "operationId": "record_check_catalog_v1_forks__key__controles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Controle-uitkomst op een volledige commit-SHA vastleggen (operator, Idempotency-Key)",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
     "/catalog/v1/forks/{key}/measure": {
       "post": {
         "operationId": "start_measurement_catalog_v1_forks__key__measure_post",
@@ -1705,6 +1873,128 @@
           }
         },
         "summary": "Geschiedenis van de metingen van een fork (nieuwste eerst)",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
+    "/catalog/v1/forks/{key}/poort": {
+      "get": {
+        "operationId": "fork_gate_catalog_v1_forks__key__poort_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Commit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "image_digest",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^sha256:[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Image Digest"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Fork Gate Catalog V1 Forks  Key  Poort Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "De poort vóór productie voor een aangeboden commit (standaard de eigen tip)",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
+    "/catalog/v1/forks/{key}/voorstel": {
+      "get": {
+        "operationId": "merge_proposal_catalog_v1_forks__key__voorstel_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Merge Proposal Catalog V1 Forks  Key  Voorstel Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Samenvoegvoorstel (alleen een gegeven: nooit een merge, nooit een pull request)",
         "tags": [
           "forkregister"
         ]
@@ -2376,7 +2666,8 @@
                 "manifest_version",
                 "catalog_source",
                 "existing_app",
-                "decision_record"
+                "decision_record",
+                "fork"
               ],
               "title": "Type",
               "type": "string"

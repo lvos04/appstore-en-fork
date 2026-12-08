@@ -35,7 +35,7 @@ def test_discover_and_health(client: TestClient, linked: FakeHub) -> None:
     d = client.get("/connector/v1/discover", headers=linked.service_auth()).json()
     assert d["app_id"] == "appstore-en-fork" and d["schema_version"] == "1.0" and d["capabilities"] == ["read"]
     assert {"propose", "apply", "rollback", "stream"} <= set(d["unavailable_capabilities"])
-    assert d["limits"]["max_age_s"] == {"health": 900, "worker": 120, "jobs": 900, "existing_app": 900}
+    assert d["limits"]["max_age_s"] == {"health": 900, "worker": 120, "jobs": 900, "existing_app": 900, "fork": 900}
     h = client.get("/connector/v1/health", headers=linked.service_auth()).json()
     names = ("database", "schema", "worker", "hub_link", "jobs", "catalog_sources", "outbox")
     assert [c["name"] for c in h["checks"]] == list(names)  # vaste namen database/worker/jobs/hub_link (§6 regel 3)

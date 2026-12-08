@@ -24,13 +24,14 @@ from ..catalog.service import requirements, trusted_key_id, verify_stored_proven
 from ..catalog.sources import SourceError, check_remote_url
 from ..errors import ApiError, validation_error
 from ..events import audit, emit, record_evidence
+from ..forkvoorstel import emit_gate, gate
 from ..idempotency import run_idempotent
 from ..manifest.conflicts import Inventory, analyse
 from ..manifest.loader import MAX_MANIFEST_BYTES, data_limit_findings
 from ..manifest.model import Manifest
 from ..manifest.translate import Target, translate
 from ..manifest.validator import build_report, schema, validate_data, validate_text
-from ..models import CatalogEntry, CatalogSource, ManifestVersion, SyncJob
+from ..models import CatalogEntry, CatalogSource, ForkRepo, ManifestVersion, SyncJob
 from ..timeutil import iso, utcnow
 from .common import check_limit, ctx, cursor_invalid, decode_cursor, encode_cursor, etag, get_db, require_if_match, tid
 
@@ -112,6 +113,10 @@ class PreviewRequest(BaseModel):
     target: Target = Field(default_factory=Target)
     inventory: Inventory | None = None
     app_name: Annotated[str | None, Field(pattern=r"^[a-z]([-a-z0-9]*[a-z0-9])?$", max_length=40)] = None
+    #: fork-versie (S-P5-71): dan beslist ook de poort vóór productie (volledige commit-SHA, optioneel de image-digest)
+    fork_key: Annotated[str | None, Field(max_length=40)] = None
+    fork_commit: Annotated[str | None, Field(pattern=r"^[0-9a-f]{40}$")] = None
+    image_digest: Annotated[str | None, Field(pattern=r"^sha256:[0-9a-f]{64}$")] = None
 
 
 # ---------------------------------------------------------------------------------------------- weergave
@@ -546,6 +551,16 @@ def preview(body: PreviewRequest, request: Request, db: DB, principal: Operator)
                 else "Er zijn blokkerende bevindingen; zie translation.findings en conflicts.findings.",
             }
         )
+    if body.fork_key is not None:
+        fork = db.scalar(select(ForkRepo).where(ForkRepo.key == body.fork_key))
+        if fork is None:
+            raise ApiError(404, "not_found", "Deze fork staat niet in het register.")
+        decision = gate(db, fork, body.fork_commit, body.image_digest)
+        result["fork_poort"] = decision
+        emit_gate(db, fork, decision, tid(request), principal)
+        if not decision["aanbiedbaar"]:
+            result["ready_for_install"] = False
+            result["blocked_reason_nl"] = f"Niet aanbieden: {decision['reden_nl']}"
     result["executed"] = False
     evidence_id = record_evidence(
         db,

@@ -30,6 +30,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .config import Settings
+from .events import emit
 from .models import ForkMeasurement, ForkRepo
 from .netguard import ForbiddenAddressError
 from .timeutil import utcnow
@@ -100,11 +101,52 @@ class Measured:
     pinned_commit: str
     behind: int | None
     ahead: int | None
+    license_upstream: str | None = None  # id van de upstream-licentie op de tip; ``None`` = niet vast te stellen
+    license_missing: tuple[str, ...] | None = None  # verplichte bestanden die in de fork ontbreken; ``None`` = onbekend
 
 
 # ------------------------------------------------------------------------------------------------ hulpen
 def short(sha: str | None) -> str | None:
     return sha[:12] if sha else None
+
+
+LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING")  # minstens één is verplicht in de fork
+#: herkenning van de upstream-licentie uit de tekst (volgorde telt: AGPL vóór GPL); een onbekende tekst → "onbekend"
+LICENSE_MARKS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("AGPL-3.0", ("gnu affero general public license", "version 3")),
+    ("GPL-3.0", ("gnu general public license", "version 3")),
+    ("GPL-2.0", ("gnu general public license", "version 2")),
+    ("LGPL-3.0", ("gnu lesser general public license", "version 3")),
+    ("Apache-2.0", ("apache license", "version 2.0")),
+    ("MIT", ("permission is hereby granted, free of charge",)),
+    ("MPL-2.0", ("mozilla public license", "2.0")),
+)
+
+
+def detect_license(text: bytes) -> str:
+    low = " ".join(text[:20000].decode("utf-8", "replace").lower().split())
+    return next((name for name, marks in LICENSE_MARKS if all(m in low for m in marks)), "onbekend")
+
+
+def _license(fork: Any, fork_commit: str, up: Any, tip: str) -> tuple[str | None, tuple[str, ...] | None]:
+    """(upstream-licentie, ontbrekende verplichte bestanden). Een storing van de bron is ``None`` (onbekend), nooit
+    "aanwezig" of "ontbreekt" (V-027)."""
+    try:
+        lic: str | None = detect_license(up.read(tip, "LICENSE"))
+    except ForkError as exc:
+        lic = "ontbreekt" if exc.code == "niet_gevonden" else None
+    missing: tuple[str, ...] | None = ()
+    for name in LICENSE_NAMES:
+        try:
+            fork.read(fork_commit, name)
+            break
+        except ForkError as exc:
+            if exc.code != "niet_gevonden":
+                missing = None  # onbekend, niet "ontbreekt"
+                break
+    else:
+        missing = ("LICENSE",)
+    return lic, missing
 
 
 def ensure_forks(db: Session, now: datetime | None = None) -> int:
@@ -259,6 +301,9 @@ class HttpSource:
         check_url(url, self.settings)  # de afgeleide ruwe host valt ook onder de witte lijst
         return self._get(url, MAX_BASELINE_BYTES)
 
+    def changes(self, pinned: str, tip: str, limit: int) -> tuple[list[str], list[str]] | None:
+        return None  # shortcut: over https zijn geen berichten of bestandslijst te lezen zonder objectfetch (later)
+
     def counts(self, pinned: str, tip: str) -> tuple[int, int] | None:
         return None  # shortcut: over https zijn alleen de tips bekend; aantallen vragen een objectfetch (later)
 
@@ -280,6 +325,7 @@ class LocalSource:
             os.path.islink(gitdir)
             or not os.path.isdir(gitdir)
             or os.path.lexists(os.path.join(gitdir, "objects", "info", "alternates"))
+            or os.path.lexists(os.path.join(gitdir, "commondir"))  # worktree: objecten staan in een andere map (N1)
         ):
             raise ForkError("pad_ontsnapt", "Een lokale bron moet een eigen git-map zijn, zonder verwijzingen elders.")
         try:
@@ -333,6 +379,25 @@ class LocalSource:
             1 for _ in islice(self.repo.get_walker(include=[pinned.encode()], exclude=[tip.encode()]), MAX_COUNT)
         )
         return behind, ahead
+
+    def changes(self, pinned: str, tip: str, limit: int) -> tuple[list[str], list[str]] | None:
+        """(onderwerpregels van de nieuwe commits (nieuwste eerst, ≤ ``limit``), gewijzigde bestandspaden (≤ 5000)).
+        Alleen het onderwerp (eerste regel); nooit auteur of volledig bericht."""
+        from dulwich.diff_tree import tree_changes
+
+        if pinned.encode() not in self.repo.object_store:
+            return None
+        subjects = [
+            e.commit.message.decode("utf-8", "replace").split("\n", 1)[0]
+            for e in islice(self.repo.get_walker(include=[tip.encode()], exclude=[pinned.encode()]), limit)
+        ]
+        old, new = self.repo[pinned.encode()].tree, self.repo[tip.encode()].tree
+        files: list[str] = []
+        for ch in islice(tree_changes(self.repo.object_store, old, new), 5000):
+            for side in (ch.old, ch.new):
+                if side is not None and side.path:
+                    files.append(side.path.decode("utf-8", "replace"))
+        return subjects, sorted(set(files))
 
     def close(self) -> None:
         self.repo.close()
@@ -393,7 +458,8 @@ def measure(row: ForkRepo, settings: Settings, http_factory: Callable[[], httpx.
             )
         else:
             outcome, behind, ahead = "achter", counts[0], counts[1]
-        return Measured(outcome, fork_commit, baseline["upstream_repo"], tip, pinned, behind, ahead)
+        lic, missing = _license(fork, fork_commit, up, tip)
+        return Measured(outcome, fork_commit, baseline["upstream_repo"], tip, pinned, behind, ahead, lic, missing)
     finally:
         for s in sources:
             if isinstance(s, LocalSource):
@@ -413,10 +479,36 @@ def due(row: ForkRepo, settings: Settings, now: datetime) -> bool:
     return row.last_measured_at is None or now - row.last_measured_at >= gap
 
 
+def license_signals(row: ForkRepo) -> list[str]:
+    """Signalen over de licentieverplichtingen; leeg = niets aan de hand of nog nooit gemeten."""
+    if row.license_checked_at is None:
+        return []
+    out: list[str] = []
+    if row.license_missing:
+        out.append("bestand_ontbreekt")
+    elif row.license_missing is None:
+        out.append("bestanden_onbekend")
+    up = row.license_upstream
+    if up == "ontbreekt":
+        out.append("upstream_licentie_ontbreekt")
+    elif up in (None, "onbekend"):
+        out.append("upstream_licentie_onbekend")
+    elif row.license_baseline and up != row.license_baseline:
+        out.append("licentie_gewijzigd")
+    return out
+
+
 def record(
     db: Session, row: ForkRepo, settings: Settings, now: datetime, trace_id: str, result: Measured | ForkError
 ) -> None:
     gap = max(settings.fork_interval_s, MIN_GAP_S)
+    signals_before = license_signals(row)
+    prev_tip = db.scalar(
+        select(ForkMeasurement.upstream_commit)
+        .where(ForkMeasurement.fork_id == row.id, ForkMeasurement.upstream_commit.is_not(None))
+        .order_by(ForkMeasurement.id.desc())
+        .limit(1)
+    )
     row.last_measured_at, row.requested_at, row.updated_at = now, None, now
     row.row_version += 1
     if isinstance(result, Measured):
@@ -427,6 +519,44 @@ def record(
             result.fork_commit,
         )
         row.not_before = now + timedelta(seconds=gap)
+        row.license_checked_at = now
+        row.license_upstream = result.license_upstream
+        row.license_missing = None if result.license_missing is None else list(result.license_missing)
+        if row.license_baseline is None and result.license_upstream not in (None, "onbekend", "ontbreekt"):
+            row.license_baseline = (
+                result.license_upstream
+            )  # eerst geziene licentie; een wijziging daarna is een signaal
+        signals_after = license_signals(row)
+        if signals_after != signals_before:  # alleen bij een verandering; geen commitberichten, wel SHA's en namen
+            emit(
+                db,
+                "catalog.fork_license.degraded" if signals_after else "catalog.fork_license.recovered",
+                "fork",
+                row.key,
+                {
+                    "ernst": "hoog" if signals_after else "info",
+                    "signalen": signals_after,
+                    "upstream_licentie": row.license_upstream,
+                    "eigen_commit": result.fork_commit,
+                    "upstream_commit": result.upstream_commit,
+                },
+                trace_id,
+            )
+        if result.outcome in ("achter", "afwijkend", "geschiedenis_herschreven") and result.upstream_commit != prev_tip:
+            emit(
+                db,
+                "catalog.fork_proposal.updated",
+                "fork",
+                row.key,
+                {
+                    "ernst": "info",
+                    "van_upstream_commit": result.pinned_commit,
+                    "naar_upstream_commit": result.upstream_commit,
+                    "commits_achter": result.behind,
+                    "uitkomst": result.outcome,
+                },
+                trace_id,
+            )
         db.add(
             ForkMeasurement(
                 fork_id=row.id,

@@ -428,6 +428,14 @@ def test_alternates_are_refused(tmp_path: Path, pair: tuple[Path, Path, str]) ->
     assert exc.value.code == "pad_ontsnapt"
 
 
+def test_commondir_is_refused(pair: tuple[Path, Path, str]) -> None:
+    _, fork, _ = pair
+    (fork / ".git" / "commondir").write_text("/elders/.git\n")
+    with pytest.raises(fr.ForkError) as exc:
+        fr.LocalSource(str(fork))
+    assert exc.value.code == "pad_ontsnapt"
+
+
 def test_derived_raw_host_is_checked_against_the_whitelist(tmp_path: Path) -> None:
     s = settings(tmp_path, "github.com")  # raw.githubusercontent.com ontbreekt
     src = fr.HttpSource("https://github.com/x/y", httpx.Client(), s)

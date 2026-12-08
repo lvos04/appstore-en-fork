@@ -7,18 +7,20 @@ vaste velden (witte lijst), nooit iets uit de bron dat daarbuiten valt.
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import Principal, require
 from ..errors import ApiError
 from ..events import audit
-from ..forkregister import MIN_GAP_S, OUTCOME_NL, short
+from ..forkregister import MIN_GAP_S, OUTCOME_NL, ForkError, short
+from ..forkvoorstel import emit_gate, gate, licence_out, proposal
 from ..idempotency import run_idempotent
-from ..models import ForkMeasurement, ForkRepo
+from ..models import ForkCheck, ForkMeasurement, ForkRepo
 from ..timeutil import iso, utcnow
 from .common import check_limit, ctx, decode_cursor, encode_cursor, etag, get_db, tid
 
@@ -76,10 +78,25 @@ def fork_out(db: Session, row: ForkRepo) -> dict[str, Any]:
         "laatste_bekende_stand": None if good is None else {**measurement_out(good), "leeftijd_s": age},
         "volgende_meting_vanaf": iso(row.not_before),
         "meting_aangevraagd": row.requested_at is not None,
+        "licentie": licence_out(row),
+        "poort": gate(db, row),
         "alleen_lezen": True,
         "observed_at": iso(now),
         "etag": etag(row.row_version),
     }
+
+
+SHA40 = r"^[0-9a-f]{40}$"
+DIGEST71 = r"^sha256:[0-9a-f]{64}$"
+
+
+class CheckBody(BaseModel):
+    """Uitkomst van de controles op één synchronisatiecommit. Alleen de volledige 40-hex-SHA wordt geaccepteerd."""
+
+    model_config = ConfigDict(extra="forbid")
+    commit: Annotated[str, Field(pattern=SHA40)]
+    status: Literal["geslaagd", "mislukt", "loopt", "onbekend"]
+    image_digest: Annotated[str | None, Field(pattern=DIGEST71)] = None
 
 
 def _get(db: Session, key: str) -> ForkRepo:
@@ -147,3 +164,66 @@ def history(
         "items": [measurement_out(m) for m in page],
         "next_cursor": encode_cursor(page[-1].id) if len(rows) > limit else None,
     }
+
+
+@router.get(
+    "/forks/{key}/voorstel", summary="Samenvoegvoorstel (alleen een gegeven: nooit een merge, nooit een pull request)"
+)
+def merge_proposal(key: str, request: Request, db: DB, principal: Viewer) -> dict[str, Any]:
+    request.app.state.heavy_limiter.check(principal.label())
+    row = _get(db, key)
+    try:
+        return proposal(row, ctx(request).settings, ctx(request).fork_http_factory or ctx(request).http_factory)
+    except ForkError as exc:
+        raise ApiError(409 if exc.code == "nog_niet_gemeten" else 502, exc.code, exc.message) from exc
+
+
+@router.get("/forks/{key}/poort", summary="De poort vóór productie voor een aangeboden commit (standaard de eigen tip)")
+def fork_gate(
+    key: str,
+    db: DB,
+    _: Viewer,
+    commit: Annotated[str | None, Query(pattern=SHA40)] = None,
+    image_digest: Annotated[str | None, Query(pattern=DIGEST71)] = None,
+) -> dict[str, Any]:
+    return gate(db, _get(db, key), commit, image_digest)
+
+
+@router.get("/forks/{key}/controles", summary="Controle-uitkomsten per synchronisatiecommit (nieuwste eerst)")
+def list_checks(key: str, db: DB, _: Viewer) -> dict[str, Any]:
+    row = _get(db, key)
+    rows = db.scalars(select(ForkCheck).where(ForkCheck.fork_id == row.id).order_by(ForkCheck.id.desc()).limit(200))
+    return {
+        "items": [
+            {"commit": c.commit, "status": c.status, "image_digest": c.image_digest, "gezien_op": iso(c.observed_at)}
+            for c in rows
+        ]
+    }
+
+
+@router.post(
+    "/forks/{key}/controles",
+    summary="Controle-uitkomst op een volledige commit-SHA vastleggen (operator, Idempotency-Key)",
+    description=(
+        "Bron van de uitkomst is de synchronisatie-workflow; de dienst leest GitHub niet zelf (geen toegangssleutel). "
+        "Zonder vastgelegde uitkomst is de status `onbekend`, nooit `geslaagd`."
+    ),
+)
+def record_check(key: str, body: CheckBody, request: Request, db: DB, principal: Operator) -> Response:
+    def action() -> tuple[int, dict[str, Any], dict[str, str]]:
+        row = db.scalar(select(ForkRepo).where(ForkRepo.key == key).with_for_update())
+        if row is None:
+            raise ApiError(404, "not_found", "Deze fork staat niet in het register.")
+        now = utcnow()
+        chk = db.scalar(select(ForkCheck).where(ForkCheck.fork_id == row.id, ForkCheck.commit == body.commit))
+        if chk is None:
+            chk = ForkCheck(fork_id=row.id, commit=body.commit, trace_id=tid(request))
+            db.add(chk)
+        chk.status, chk.image_digest, chk.observed_at, chk.trace_id = body.status, body.image_digest, now, tid(request)
+        db.flush()
+        decision = gate(db, row, body.commit, None)
+        audit(db, principal, "fork.check_recorded", "fork", row.key, body.model_dump(), tid(request))
+        emit_gate(db, row, decision, tid(request), principal)
+        return 200, decision, {}
+
+    return run_idempotent(db, request, principal, f"forks.check:{key}", body.model_dump(), action)

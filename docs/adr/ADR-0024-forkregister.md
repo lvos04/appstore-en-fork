@@ -36,6 +36,30 @@ repo te schrijven en zonder toegangssleutel. Besluit Z-01 staat open: er pusht n
    `Idempotency-Key`, antwoord 202; de worker voert uit) en `GET /forks/{key}/measurements`. Elke SHA volledig (40
    tekens); `_kort` is alleen weergave.
 
+## Aanvulling S-P5-71: voorstel, poort en licentie
+
+7. **Samenvoegvoorstel** (`GET /forks/{key}/voorstel`): van welke upstream-commit naar welke, aantal commits,
+   onderwerpregels als platte tekst (HTML en e-mailadressen weg, nooit auteur of volledig bericht), verwachte conflicten
+   (gewijzigde upstream-bestanden die ook in `docs/platform-v2/PATCHES.md` van de fork staan; onbekend als dat register
+   niet leesbaar is) en risico `laag`/`middel`/`hoog` met reden. Het voorstel is een gegeven: de dienst voert nooit een
+   merge uit en opent nooit een pull request.
+8. **Poort vóór productie** (EX48, beleid): `GET /forks/{key}/poort`. Alleen `aan te bieden` als de controles op
+   EXACT dezelfde volledige 40-hex commit-SHA `geslaagd` zijn én de image-digest bij die commit is vastgelegd (en gelijk
+   is aan een eventueel opgegeven digest). Mislukt, loopt, onbekend, geen bewijs of geslaagd op een andere commit is
+   `niet aanbieden` met reden, `ready_for_install=false` en de volledige SHA's in antwoord en event. Ontbrekend bewijs is
+   `onbekend`, nooit `geslaagd` (V-027, V-126). `POST /catalog/v1/preview` met `fork_key` past dezelfde poort toe.
+9. **Bron van de uitkomsten:** de synchronisatie-workflow heeft nooit gedraaid en GitHub lezen vraagt mogelijk een
+   toegangssleutel (T-03). Daarom legt een operator de uitkomst vast (`POST /forks/{key}/controles`, strikte
+   40-hex-SHA en `sha256:`-digest); lezen vanaf GitHub is een latere stap.
+10. **Licentie:** per meting de upstream-licentie (herkend uit `LICENSE`), de eerst geziene licentie als basis en de
+    ontbrekende verplichte bestanden in de fork (`LICENSE`, `LICENSE.md`, `LICENSE.txt` of `COPYING`). Signalen:
+    `bestand_ontbreekt`, `licentie_gewijzigd`, `upstream_licentie_ontbreekt` en `..._onbekend`; een storing is onbekend,
+    nooit aanwezig.
+11. **Connector en events (domein `catalog`):** itemtype `fork` in `GET /connector/v1/items`; events
+    `catalog.fork_gate.succeeded|rejected`, `catalog.fork_license.degraded|recovered` en
+    `catalog.fork_proposal.updated`, met SHA's, aantallen en namen, nooit commitberichten (V-054). Alembic 0005 voegt
+    `fork_check` en vier licentiekolommen toe.
+
 ## Gevolgen en grenzen
 
 - Standaard uit: zonder `APPSTORE_FORK_INTERVAL_S` of een verzoek van een operator gaat er niets naar buiten.
@@ -47,5 +71,5 @@ repo te schrijven en zonder toegangssleutel. Besluit Z-01 staat open: er pusht n
 
 ## Wat dit niet bewijst
 
-Getest tegen lokale git-repo's en een HTTP-simulator. NIET GEVALIDEERD: de echte upstream-repos over internet, en het
+Getest tegen lokale git-repo's, een HTTP-simulator en nagebootste controle-uitkomsten. Release-notities worden niet gelezen (alleen commitonderwerpen). NIET GEVALIDEERD: de echte upstream-repos over internet, en het
 pushen van een synchronisatiebranch (wacht op besluit Z-01 en taak T-03).

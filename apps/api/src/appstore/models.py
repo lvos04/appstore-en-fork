@@ -292,6 +292,26 @@ class ForkRepo(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
+    # licentieverplichtingen (S-P5-71): id van de upstream-licentie nu, de eerst geziene (basis) en ontbrekende bestanden
+    license_upstream: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_baseline: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_missing: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    license_checked_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+
+
+class ForkCheck(Base):
+    """Uitkomst van de controles op één volledige synchronisatiecommit (S-P5-71, EX48), met de image-digest die bij
+    precies die commit hoort. Ontbreekt een rij voor een commit, dan is de uitkomst ``onbekend``."""
+
+    __tablename__ = "fork_check"
+    __table_args__ = (UniqueConstraint("fork_id", "commit", name="uq_fork_check_fork_commit"),)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    fork_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fork_repo.id", ondelete="CASCADE"), index=True)
+    commit: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(16))  # geslaagd|mislukt|loopt|onbekend
+    image_digest: Mapped[str | None] = mapped_column(String(71), nullable=True)  # sha256:<64 hex>
+    observed_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    trace_id: Mapped[str] = mapped_column(String(36))
 
 
 class ForkMeasurement(Base):

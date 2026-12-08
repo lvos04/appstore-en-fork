@@ -32,6 +32,7 @@ from ..models import (
     DecisionRecord,
     EvidenceRecord,
     ExistingApp,
+    ForkRepo,
     ManifestVersion,
     OutboxEvent,
     SyncJob,
@@ -40,6 +41,7 @@ from ..timeutil import iso, utcnow
 from .catalog import entry_out, source_out, version_summary
 from .common import check_limit, ctx, cursor_invalid, decode_cursor, encode_cursor, get_db, tid
 from .existing_apps import decision_summary, existing_out
+from .forks import fork_out
 from .health import measure
 
 router = APIRouter(prefix="/connector/v1", tags=["connector"])
@@ -77,7 +79,14 @@ def discover(_: Reader) -> dict[str, Any]:
             "heavy_requests_per_minute": 120,
             "max_age_s": MAX_AGE_S,
         },
-        "item_types": ["catalog_entry", "manifest_version", "catalog_source", "existing_app", "decision_record"],
+        "item_types": [
+            "catalog_entry",
+            "manifest_version",
+            "catalog_source",
+            "existing_app",
+            "decision_record",
+            "fork",
+        ],
         "timestamp_utc": iso(utcnow()),
     }
 
@@ -91,6 +100,7 @@ MAX_AGE_S = {
     "worker": heartbeat.MAX_AGE_S,
     "jobs": DEFAULT_MAX_AGE_S,
     "existing_app": DEFAULT_MAX_AGE_S,
+    "fork": DEFAULT_MAX_AGE_S,
 }
 #: een wachtende taak die zo lang niet is opgepakt, of een taak die zo lang loopt: de wachtrij neemt niet af
 QUEUE_STALL_S = 15 * 60
@@ -224,7 +234,7 @@ def items(
     db: DB,
     _: Reader,
     type: Literal[
-        "catalog_entry", "manifest_version", "catalog_source", "existing_app", "decision_record"
+        "catalog_entry", "manifest_version", "catalog_source", "existing_app", "decision_record", "fork"
     ] = "catalog_entry",
     cursor: str | None = None,
     limit: int = 50,
@@ -275,6 +285,14 @@ def items(
         page5 = rows5[:limit]
         out = [decision_summary(r) for r in page5]
         nxt = encode_cursor(page5[-1].app_id) if len(rows5) > limit else None
+    elif type == "fork":
+        stmt6 = select(ForkRepo).order_by(ForkRepo.key)
+        if after is not None:
+            stmt6 = stmt6.where(ForkRepo.key > str(after))
+        rows6 = db.scalars(stmt6.limit(limit + 1)).all()
+        page6 = rows6[:limit]
+        out = [fork_out(db, r) for r in page6]
+        nxt = encode_cursor(page6[-1].key) if len(rows6) > limit else None
     else:
         rows3 = db.scalars(select(CatalogSource).order_by(CatalogSource.name)).all()
         out, nxt = [source_out(s) for s in rows3], None
