@@ -12,6 +12,11 @@
 
 ## 0.1.0 — in ontwikkeling (nog niet uitgebracht)
 
+- **Forkregister en upstream volgen** (B08-005, EX48 deel; stap S-P5-70; ADR-0024): tabellen `fork_repo` en
+  `fork_measurement` (migratie 0004), routes `GET /catalog/v1/forks`, `…/forks/{key}`, `POST …/forks/{key}/measure`
+  (operator, `Idempotency-Key`) en `…/forks/{key}/measurements`, en een meettaak in de worker (alleen lezen, witte lijst
+  van hosts, geen redirects, `Retry-After` en een minimale tussentijd). Standaard uit (`APPSTORE_FORK_INTERVAL_S`).
+  Getest tegen lokale git-repo's; de echte upstream-repos over internet zijn NIET GEVALIDEERD.
 - **Catalogusbewijs voor de Hub** (contract 1.3 §8.1 M1; stap S-P2-050d-app): het ondertekende herkomstrecord
   bevat nu `entry_id`, `version_id`, `source.subpath` en `publisher_key_sha256` (volledige SHA-256 over de ruwe
   uitgeverssleutel, alleen bij `verified`). Een entry-ID staat alleen in het record van een toegelaten versie met

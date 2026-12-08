@@ -240,14 +240,24 @@
   "bijgewerkt": "2026-11-26"
  },
  {
-  "id": "B08-005",
-  "status": "Niet gestart",
-  "validatie": "Niet getest",
-  "bewijs": "",
-  "blokkade": "",
-  "opmerking": "Fase P1/F4.",
+  "id": "EX48",
+  "status": "Bezig",
+  "validatie": "Sim-geslaagd; NIET GEVALIDEERD (account)",
+  "bewijs": "Forkregister en volgen getest tegen lokale git-repo's als nagebootste bron. Deel: een incompatibele upstream (achter, afwijkend, geschiedenis herschreven) wordt gezien: apps/api/tests/unit/test_forkregister.py, apps/api/tests/unit/test_netguard.py, apps/api/tests/integration/test_forks.py, apps/api/tests/integration/test_migrations.py::test_forkregister_migration_down_and_up",
+  "blokkade": "NIET GEVALIDEERD: de echte upstream-repos over internet; pushen van een synchronisatiebranch (wacht op besluit Z-01 en taak T-03).",
+  "opmerking": "Alleen het deel 'incompatibele upstream wordt gezien' (S-P5-70); de poort 'PR test faalt, geen productie deploy' volgt in S-P5-71.",
   "repo": "appstore-en-fork",
-  "bijgewerkt": "2026-11-09"
+  "bijgewerkt": "2026-12-08"
+ },
+ {
+  "id": "B08-005",
+  "status": "Bezig",
+  "validatie": "Sim-getest; NIET GEVALIDEERD (account)",
+  "bewijs": "Forkregister en volgen getest tegen lokale git-repo's als nagebootste bron. S-P5-70, ADR-0024: apps/api/src/appstore/forkregister.py, apps/api/src/appstore/api/forks.py, alembic 0004; apps/api/tests/unit/test_forkregister.py, apps/api/tests/unit/test_netguard.py, apps/api/tests/integration/test_forks.py, apps/api/tests/integration/test_migrations.py::test_forkregister_migration_down_and_up",
+  "blokkade": "NIET GEVALIDEERD: de echte upstream-repos over internet; pushen van een synchronisatiebranch (wacht op besluit Z-01 en taak T-03).",
+  "opmerking": "Fase P1/F4. Register en alleen-lezen volgen gebouwd (S-P5-70); samenvoegvoorstellen en de poort vóór productie volgen in S-P5-71.",
+  "repo": "appstore-en-fork",
+  "bijgewerkt": "2026-12-08"
  },
  {
   "id": "C1.3-ALG-01",

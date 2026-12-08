@@ -223,6 +223,10 @@ class Settings:
     import_interval_s: int = 900
     #: ``HUB_URL`` stond in het formulier maar breekt §3.2 (dan is ``hub_url`` ``None``; ``last_error`` hub_adres_ongeldig)
     hub_url_invalid: bool = False
+    #: B08-005: hosts (``host`` of ``host:poort``) waar het forkregister mag lezen; een andere host wordt geweigerd
+    fork_hosts: tuple[str, ...] = ("github.com", "raw.githubusercontent.com")
+    #: B08-005: vaste minimale tussentijd tussen twee metingen van één fork; 0 = uit (standaard: alleen op verzoek van een operator)
+    fork_interval_s: int = 0
 
     @property
     def secrets_dir(self) -> Path:
@@ -266,4 +270,9 @@ class Settings:
             allow_loopback_hub=allow_loopback,
             import_interval_s=_interval(env, "APPSTORE_IMPORT_INTERVAL_S", 900),
             hub_url_invalid=hub_url_invalid,
+            fork_hosts=tuple(
+                h.strip().lower() for h in (_opt(env, "APPSTORE_FORK_HOSTS") or "").split(",") if h.strip()
+            )
+            or ("github.com", "raw.githubusercontent.com"),
+            fork_interval_s=_interval(env, "APPSTORE_FORK_INTERVAL_S", 0),
         )

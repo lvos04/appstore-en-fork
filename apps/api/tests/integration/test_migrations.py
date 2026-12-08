@@ -56,3 +56,21 @@ def test_existing_apps_migration_down_and_up(database_url: str) -> None:
         assert {"existing_app", "decision_record"} <= set(inspect(engine).get_table_names())
     finally:
         engine.dispose()
+
+
+def test_forkregister_migration_down_and_up(database_url: str) -> None:
+    """0004 (B08-005) voegt alleen twee tabellen toe; terug naar 0003 verwijdert alleen die twee."""
+    migrations.downgrade(database_url, "0003")
+    engine = create_engine(database_url)
+    try:
+        names = set(inspect(engine).get_table_names())
+        assert "fork_repo" not in names and "fork_measurement" not in names
+        assert {"existing_app", "decision_record", "catalog_entry"} <= names
+    finally:
+        engine.dispose()
+    migrations.upgrade(database_url)
+    engine = create_engine(database_url)
+    try:
+        assert {"fork_repo", "fork_measurement"} <= set(inspect(engine).get_table_names())
+    finally:
+        engine.dispose()

@@ -34,7 +34,7 @@ def _concrete(path: str) -> str:
     out = path
     for name in ("source_id", "version_id", "job_id", "evidence_id", "app_uuid"):
         out = out.replace("{" + name + "}", str(uuid.uuid4()))
-    out = out.replace("{app_id}", "voorbeeld-web").replace("{check_id}", "controle-1")
+    out = out.replace("{app_id}", "voorbeeld-web").replace("{check_id}", "controle-1").replace("{key}", "jelly-leon")
     assert "{" not in out, f"onbekende padparameter in {path}"
     return out
 

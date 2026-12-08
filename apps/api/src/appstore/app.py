@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import APP_ID, __version__
-from .api import catalog, connector, existing_apps, health, status_page
+from .api import catalog, connector, existing_apps, forks, health, status_page
 from .api.common import AppContext
 from .auth import Authenticator
 from .config import Settings
@@ -186,6 +186,7 @@ def create_app(settings: Settings | None = None, *, http_factory: Callable[[], h
     app.include_router(status_page.router)
     app.include_router(catalog.router)
     app.include_router(existing_apps.router)
+    app.include_router(forks.router)
     app.include_router(connector.router)
     return app
 
@@ -195,7 +196,14 @@ def openapi_document(app: FastAPI | None = None) -> dict[str, Any]:
     from fastapi.openapi.utils import get_openapi
 
     probe = FastAPI(title="appstore-en-fork", version=__version__)
-    for router in (health.router, status_page.router, catalog.router, existing_apps.router, connector.router):
+    for router in (
+        health.router,
+        status_page.router,
+        catalog.router,
+        existing_apps.router,
+        forks.router,
+        connector.router,
+    ):
         probe.include_router(router)
     doc = get_openapi(
         title="appstore-en-fork",

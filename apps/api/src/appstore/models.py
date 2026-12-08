@@ -267,3 +267,45 @@ class HubLink(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+# ------------------------------------------------------------------ forkregister (B08-005, alleen lezen volgen)
+class ForkRepo(Base):
+    __tablename__ = "fork_repo"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    key: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    fork_repo: Mapped[str] = mapped_column(Text)  # https-adres (of lokaal pad in tests)
+    baseline_path: Mapped[str] = mapped_column(String(255))  # pad van de basislijn in de fork-repo
+    baseline_section: Mapped[str | None] = mapped_column(String(80), nullable=True)  # bv. clients.android
+    fork_ref: Mapped[str] = mapped_column(String(200), default="HEAD")
+    upstream_repo: Mapped[str | None] = mapped_column(Text, nullable=True)  # uit de basislijn, bij elke meting
+    tracked_ref: Mapped[str] = mapped_column(String(200), default="HEAD")  # gevolgde branch of tag van upstream
+    pinned_upstream_commit: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    own_commit: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="nooit")  # nooit|bij|achter|afwijkend|…|onbekend
+    last_measured_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # laatste poging
+    last_ok_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # laatste geslaagde meting
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # meting aangevraagd (operator)
+    not_before: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # minimale tussentijd en Retry-After
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    row_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class ForkMeasurement(Base):
+    __tablename__ = "fork_measurement"
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    fork_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fork_repo.id", ondelete="CASCADE"), index=True)
+    measured_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    outcome: Mapped[str] = mapped_column(String(32))
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    upstream_commit: Mapped[str | None] = mapped_column(String(40), nullable=True)  # tip van upstream
+    pinned_upstream_commit: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fork_commit: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    commits_behind: Mapped[int | None] = mapped_column(Integer, nullable=True)  # upstream-commits na de pin
+    commits_ahead: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )  # pin-commits die upstream niet meer heeft
+    trace_id: Mapped[str] = mapped_column(String(36))

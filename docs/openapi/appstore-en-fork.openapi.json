@@ -1533,6 +1533,183 @@
         ]
       }
     },
+    "/catalog/v1/forks": {
+      "get": {
+        "operationId": "list_forks_catalog_v1_forks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Forks Catalog V1 Forks Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Forkregister: stand van elke fork ten opzichte van zijn upstream (alleen lezen)",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
+    "/catalog/v1/forks/{key}": {
+      "get": {
+        "operationId": "get_fork_catalog_v1_forks__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Fork Catalog V1 Forks  Key  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Eén fork met zijn laatste meting en de laatste gelukte stand",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
+    "/catalog/v1/forks/{key}/measure": {
+      "post": {
+        "operationId": "start_measurement_catalog_v1_forks__key__measure_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Meting aanvragen (operator, Idempotency-Key); de worker voert haar uit zodra de tussentijd het toelaat",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
+    "/catalog/v1/forks/{key}/measurements": {
+      "get": {
+        "operationId": "history_catalog_v1_forks__key__measurements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response History Catalog V1 Forks  Key  Measurements Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Geschiedenis van de metingen van een fork (nieuwste eerst)",
+        "tags": [
+          "forkregister"
+        ]
+      }
+    },
     "/catalog/v1/import/preview": {
       "post": {
         "operationId": "import_preview_catalog_v1_import_preview_post",

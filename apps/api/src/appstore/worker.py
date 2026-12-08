@@ -30,6 +30,7 @@ from .catalog.service import ensure_bundled_source, sync_source
 from .config import Settings
 from .db import make_engine, make_sessionmaker
 from .events import envelope, envelope_problems
+from .forkregister import ensure_forks, measure_due
 from .hublink import HubLinkClient, ensure_link_file
 from .hublink_store import HubLinkStore
 from .logfilter import db_error_text
@@ -196,6 +197,13 @@ def periodic_import(c: AppContext) -> dict[str, Any] | None:
     return result
 
 
+def periodic_fork_measurements(c: AppContext) -> int:
+    """B08-005: forks volgen (alleen lezen; minimale tussentijd en ``Retry-After`` gelden). Een storing verandert de
+    vorige stand niet, behalve dat de status "onbekend" wordt."""
+    with c.sessions() as db:
+        return measure_due(db, c.settings, c.http_factory)
+
+
 def startup(c: AppContext) -> None:
     ensure_link_file(c.store, c.sessions, c.secrets)  # eenmalige overzetting uit de database (contract 1.2 §3.5)
     c.hub.recover_after_restart(process="worker")  # §3.6 stap 5
@@ -203,6 +211,7 @@ def startup(c: AppContext) -> None:
         recovered = recover_interrupted(db)
         enqueue_bundled_sync(db)
         ensure_register(db, load_register(), now=utcnow())  # beslisregister APP-01…APP-20 (idempotent)
+        ensure_forks(db)  # forkregister B08-005: vaste beginlijst (idempotent)
         db.commit()
     if recovered:
         log.warning("%d onderbroken synchronisatie(s) als mislukt gemarkeerd", recovered)
@@ -216,6 +225,7 @@ def run_once(c: AppContext) -> dict[str, Any]:
         jobs += 1
     try_enroll(c)
     hub_maintenance(c)
+    periodic_fork_measurements(c)
     return {"jobs": jobs, "delivered": push_outbox(c)}
 
 
@@ -257,6 +267,7 @@ def main(settings: Settings | None = None) -> None:
             try_enroll(c)  # goedkoop (leest alleen het bestand); de backoff zit in de client
             hub_maintenance(c)
             push_outbox(c)
+            periodic_fork_measurements(c)  # goedkoop als niets aan de beurt is; de tussentijd zit in het register
             if settings.import_interval_s and time.monotonic() >= next_import:
                 next_import = time.monotonic() + settings.import_interval_s
                 periodic_import(c)
