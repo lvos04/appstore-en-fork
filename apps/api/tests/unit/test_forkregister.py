@@ -442,3 +442,9 @@ def test_derived_raw_host_is_checked_against_the_whitelist(tmp_path: Path) -> No
     with pytest.raises(fr.ForkError) as exc:
         src.read("a" * 40, "baseline.json")
     assert exc.value.code == "host_niet_toegestaan"
+
+
+def test_lgpl_is_not_detected_as_gpl() -> None:
+    lgpl = b"GNU LESSER GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nthe GNU General Public License, version 3\n"
+    assert fr.detect_license(lgpl) == "LGPL-3.0"
+    assert fr.detect_license(b"GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n") == "GPL-3.0"

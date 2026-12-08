@@ -47,7 +47,12 @@ repo te schrijven en zonder toegangssleutel. Besluit Z-01 staat open: er pusht n
    EXACT dezelfde volledige 40-hex commit-SHA `geslaagd` zijn én de image-digest bij die commit is vastgelegd (en gelijk
    is aan een eventueel opgegeven digest). Mislukt, loopt, onbekend, geen bewijs of geslaagd op een andere commit is
    `niet aanbieden` met reden, `ready_for_install=false` en de volledige SHA's in antwoord en event. Ontbrekend bewijs is
-   `onbekend`, nooit `geslaagd` (V-027, V-126). `POST /catalog/v1/preview` met `fork_key` past dezelfde poort toe.
+   `onbekend`, nooit `geslaagd` (V-027, V-126). `POST /catalog/v1/preview` met `fork_key` past dezelfde poort toe, maar strenger: `fork_commit` is verplicht
+   (`commit_ontbreekt`, nooit stil de tip), en de digest van de te installeren image komt uit het gevalideerde manifest
+   (`image.digest`), niet uit de aanvraag. Ontbreekt die (`digest_ontbreekt`) of wijkt hij af van de digest van de
+   controle of van een meegestuurde `image_digest` (`digest_hoort_niet_bij_commit`), dan is `ready_for_install=false`.
+   Eerlijk: de koppeling fork ↔ catalogusentry loopt alleen via `fork_key` (opt-in). Een preview zonder `fork_key` krijgt
+   geen poort; fork en catalogusentry koppelen via `app_id` of image-repository is een open punt.
 9. **Bron van de uitkomsten:** de synchronisatie-workflow heeft nooit gedraaid en GitHub lezen vraagt mogelijk een
    toegangssleutel (T-03). Daarom legt een operator de uitkomst vast (`POST /forks/{key}/controles`, strikte
    40-hex-SHA en `sha256:`-digest); lezen vanaf GitHub is een latere stap.

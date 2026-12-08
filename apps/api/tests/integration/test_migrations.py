@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from appstore import migrations
 from appstore.models import Base
@@ -73,4 +75,41 @@ def test_forkregister_migration_down_and_up(database_url: str) -> None:
     try:
         assert {"fork_repo", "fork_measurement"} <= set(inspect(engine).get_table_names())
     finally:
+        engine.dispose()
+
+
+def test_fork_license_migration_keeps_fork_rows(database_url: str) -> None:
+    """0005 (S-P5-71) voegt vier kolommen en ``fork_check`` toe; 0005 → 0004 → 0005 behoudt de ``fork_repo``-rij."""
+    migrations.upgrade(database_url)
+    engine = create_engine(database_url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM fork_repo WHERE key = 'm5'"))
+            conn.execute(
+                text(
+                    "INSERT INTO fork_repo (id, key, name, fork_repo, baseline_path, fork_ref, tracked_ref, status,"
+                    " created_at, updated_at, row_version, license_upstream, license_baseline, license_missing)"
+                    " VALUES (:id, 'm5', 'Migratie', '/lokaal/fork', 'baseline.json', 'HEAD', 'HEAD', 'nooit',"
+                    " now(), now(), 1, 'GPL-3.0', 'GPL-3.0', '[\"LICENSE\"]')"
+                ),
+                {"id": uuid.uuid4()},
+            )
+        migrations.downgrade(database_url, "0004")
+        with engine.connect() as conn:
+            assert "fork_check" not in inspect(conn).get_table_names()
+            assert "license_upstream" not in {c["name"] for c in inspect(conn).get_columns("fork_repo")}
+            assert conn.execute(text("SELECT count(*) FROM fork_repo WHERE key = 'm5'")).scalar() == 1
+        migrations.upgrade(database_url)
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT name, license_upstream, license_baseline, license_missing, license_checked_at"
+                    " FROM fork_repo WHERE key = 'm5'"
+                )
+            ).one()
+        assert row == ("Migratie", None, None, None, None)
+        assert "fork_check" in inspect(engine).get_table_names()
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM fork_repo WHERE key = 'm5'"))
         engine.dispose()

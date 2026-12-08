@@ -555,7 +555,13 @@ def preview(body: PreviewRequest, request: Request, db: DB, principal: Operator)
         fork = db.scalar(select(ForkRepo).where(ForkRepo.key == body.fork_key))
         if fork is None:
             raise ApiError(404, "not_found", "Deze fork staat niet in het register.")
-        decision = gate(db, fork, body.fork_commit, body.image_digest)
+        decision = gate(
+            db,
+            fork,
+            body.fork_commit,
+            body.image_digest,
+            manifest=(manifest.image.digest if manifest and manifest.image else None,),
+        )
         result["fork_poort"] = decision
         emit_gate(db, fork, decision, tid(request), principal)
         if not decision["aanbiedbaar"]:

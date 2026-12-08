@@ -40,7 +40,8 @@ REDEN_NL = {
     "controle_mislukt": "De controles op deze commit zijn mislukt.",
     "controle_loopt": "De controles op deze commit lopen nog.",
     "controle_onbekend": "De uitkomst van de controles op deze commit is onbekend.",
-    "digest_ontbreekt": "Bij deze commit is geen image-digest vastgelegd.",
+    "commit_ontbreekt": "Bij een installatievoorbeeld met fork_key is fork_commit verplicht; de tip wordt niet geraden.",
+    "digest_ontbreekt": "Bij deze commit of in het manifest is geen image-digest vastgelegd.",
     "digest_hoort_niet_bij_commit": "De opgegeven image-digest hoort niet bij deze commit.",
 }
 
@@ -52,9 +53,19 @@ def plain_text(value: str, limit: int = MAX_SUBJECT_CHARS) -> str:
     return _CTRL.sub(" ", text).strip()[:limit]
 
 
-def gate(db: Session, row: ForkRepo, commit: str | None = None, image_digest: str | None = None) -> dict[str, Any]:
-    """De poort voor één aangeboden commit (standaard de eigen tip van de fork). Altijd met volledige SHA's."""
-    offered = commit or row.own_commit
+def gate(
+    db: Session,
+    row: ForkRepo,
+    commit: str | None = None,
+    image_digest: str | None = None,
+    *,
+    manifest: tuple[str | None] | None = None,
+) -> dict[str, Any]:
+    """De poort voor één aangeboden commit (standaard de eigen tip van de fork). Altijd met volledige SHA's.
+
+    ``manifest=(digest,)`` is de installatiestand (preview): de commit is dan verplicht en de digest van de te
+    installeren image (uit het manifest, ``None`` als die ontbreekt) moet exact gelijk zijn aan die van de controle."""
+    offered = commit if manifest is not None else (commit or row.own_commit)
     out: dict[str, Any] = {
         "key": row.key,
         "aangeboden_commit": offered,
@@ -72,6 +83,8 @@ def gate(db: Session, row: ForkRepo, commit: str | None = None, image_digest: st
         out["reden_code"], out["reden_nl"] = code, REDEN_NL[code] + extra
         return out
 
+    if manifest is not None and offered is None:
+        return refuse("commit_ontbreekt")
     if offered is None:
         return refuse("geen_commit")
     check = db.scalar(select(ForkCheck).where(ForkCheck.fork_id == row.id, ForkCheck.commit == offered))
@@ -91,6 +104,11 @@ def gate(db: Session, row: ForkRepo, commit: str | None = None, image_digest: st
         return refuse({"mislukt": "controle_mislukt", "loopt": "controle_loopt"}.get(check.status, "controle_onbekend"))
     if check.image_digest is None:
         return refuse("digest_ontbreekt")
+    if manifest is not None:
+        if manifest[0] is None:
+            return refuse("digest_ontbreekt")
+        if manifest[0] != check.image_digest:
+            return refuse("digest_hoort_niet_bij_commit")
     if image_digest is not None and image_digest != check.image_digest:
         return refuse("digest_hoort_niet_bij_commit")
     out.update(besluit="aan te bieden", aanbiedbaar=True, ready_for_install=True)

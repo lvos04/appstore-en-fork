@@ -18,7 +18,6 @@ from appstore import forkregister as fr
 from appstore.api.common import AppContext
 from appstore.forkvoorstel import plain_text
 from appstore.models import OutboxEvent
-from tests.conftest import FIXTURES
 from tests.fakehub import FakeHub
 from tests.forksim import baseline, commit, head, init_repo
 from tests.integration import test_forks as _forks
@@ -31,6 +30,9 @@ GPL3 = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n"
 MIT = "MIT License\nPermission is hereby granted, free of charge, to any person\n"
 DIGEST_A = "sha256:" + "a" * 64
 DIGEST_B = "sha256:" + "b" * 64
+OWN_MANIFEST = Path(__file__).resolve().parents[4] / "deploy" / "manifest" / "appstore-en-fork.manifest.yaml"
+OWN_DIGEST = "sha256:79e642d2b2a0736282f7c8022ee1b6f178783a19f6fcaa5baa5a23be9e6789b3"
+PARAMS = {"appdata_path": "/mnt/p1/apps/appstore", "timezone": "Etc/UTC"}
 PATCHES = "| ID | Titel |\n|---|---|\n| Bestanden | `.github/workflows/commands.yml`, `src/kern/` |\n"
 
 
@@ -65,13 +67,14 @@ def register(client: TestClient, hub: FakeHub, sha: str, status: str, digest: st
     return out
 
 
-def preview(client: TestClient, hub: FakeHub) -> dict[str, Any]:
-    body = {
-        "manifest_yaml": (FIXTURES / "manifests" / "valid-catalog.manifest.yaml").read_text(),
-        "fork_key": "t1",
-        "parameters": {},
-        "target": {"truenas_version": "25.10.1"},
+def preview(client: TestClient, hub: FakeHub, **extra: Any) -> dict[str, Any]:
+    """Eigen releasemanifest (gepinde digest ``OWN_DIGEST``) dat zonder ``fork_key`` bewezen gereed is."""
+    body: dict[str, Any] = {
+        "manifest_yaml": OWN_MANIFEST.read_text(encoding="utf-8"),
+        "parameters": PARAMS,
+        "target": {"truenas_version": "25.10.1", "ix_app_version": "1.4.8"},
         "inventory": {"observed_at": datetime.now(UTC).isoformat(), "source": "simulator", "apps": []},
+        **extra,
     }
     resp = client.post("/catalog/v1/preview", headers=hub.auth(roles=["operator"]), json=body)
     assert resp.status_code == 200, resp.text
@@ -150,7 +153,8 @@ def test_ex48_failed_check_is_not_offered_and_preview_is_not_ready(
     d = register(client, hub, sha, "mislukt", DIGEST_A)
     assert d["besluit"] == "niet aanbieden" and d["reden_code"] == "controle_mislukt"
     assert d["ready_for_install"] is False and d["aangeboden_commit"] == sha and len(sha) == 40
-    prev = preview(client, hub)
+    assert preview(client, hub)["ready_for_install"] is True  # zonder fork_key: alleen de poort maakt het verschil
+    prev = preview(client, hub, fork_key="t1", fork_commit=sha)
     assert prev["ready_for_install"] is False and prev["fork_poort"]["aangeboden_commit"] == sha
     assert "Niet aanbieden" in prev["blocked_reason_nl"]
     ev = events(ctx, "catalog.fork_gate.rejected")
@@ -170,7 +174,8 @@ def test_b08_005_check_passed_on_another_commit_is_not_offered_with_full_sha(
     assert d["aangeboden_commit"] == head(fork) and d["gecontroleerde_commit"] == other
     assert head(fork) in d["reden_nl"] and other in d["reden_nl"]  # volledige SHA's in het antwoord
     assert detail(client, hub, "t1")["poort"]["besluit"] == "niet aanbieden"
-    assert preview(client, hub)["ready_for_install"] is False
+    assert preview(client, hub)["ready_for_install"] is True
+    assert preview(client, hub, fork_key="t1", fork_commit=head(fork))["ready_for_install"] is False
     ev = events(ctx, "catalog.fork_gate")[-1]
     assert ev.event_type == "catalog.fork_gate.rejected" and ev.payload["gecontroleerde_commit"] == other
     assert ev.payload["aangeboden_commit"] == head(fork)  # ook in het event volledig
@@ -290,3 +295,76 @@ def test_events_carry_shas_and_counts_but_no_commit_messages(ctx: AppContext, me
     assert ev.payload["van_upstream_commit"] == pin and ev.payload["naar_upstream_commit"] == head(up)
     assert ev.payload["commits_achter"] == 2
     assert "Wijzig" not in str(ev.payload) and "jan@" not in str(ev.payload)
+
+
+# ------------------------------------------------------------------------------------ preview-poort (B-1, B-2)
+def test_preview_positive_when_commit_and_manifest_digest_match_a_passed_check(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    sha = head(measured[1])
+    assert preview(client, hub)["ready_for_install"] is True  # basis: zonder fork_key gereed
+    register(client, hub, sha, "geslaagd", OWN_DIGEST)
+    ok = preview(client, hub, fork_key="t1", fork_commit=sha)
+    assert ok["ready_for_install"] is True and ok["fork_poort"]["aanbiedbaar"] is True
+    assert ok["fork_poort"]["image_digest"] == OWN_DIGEST
+    same = preview(client, hub, fork_key="t1", fork_commit=sha, image_digest=OWN_DIGEST)
+    assert same["ready_for_install"] is True
+
+
+def test_preview_refuses_other_manifest_digest_even_without_request_digest(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    sha = head(measured[1])
+    register(client, hub, sha, "geslaagd", DIGEST_B)  # de controle hoort bij digest B, het manifest heeft OWN_DIGEST
+    assert preview(client, hub)["ready_for_install"] is True
+    bad = preview(client, hub, fork_key="t1", fork_commit=sha)  # image_digest weggelaten
+    assert bad["ready_for_install"] is False and bad["fork_poort"]["reden_code"] == "digest_hoort_niet_bij_commit"
+
+
+def test_preview_refuses_request_digest_that_differs_from_manifest(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    sha = head(measured[1])
+    register(client, hub, sha, "geslaagd", OWN_DIGEST)
+    bad = preview(client, hub, fork_key="t1", fork_commit=sha, image_digest=DIGEST_B)
+    assert bad["ready_for_install"] is False and bad["fork_poort"]["reden_code"] == "digest_hoort_niet_bij_commit"
+
+
+def test_preview_refuses_manifest_without_digest(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    sha = head(measured[1])
+    register(client, hub, sha, "geslaagd", OWN_DIGEST)
+    text = OWN_MANIFEST.read_text(encoding="utf-8").replace(f'digest: "{OWN_DIGEST}"', "digest: null")
+    bad = preview(client, hub, manifest_yaml=text, fork_key="t1", fork_commit=sha)
+    assert bad["ready_for_install"] is False
+    assert bad["fork_poort"]["reden_code"] == "digest_ontbreekt"
+
+
+def test_preview_requires_fork_commit_with_fork_key(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    sha = head(measured[1])
+    register(client, hub, sha, "geslaagd", OWN_DIGEST)  # op de tip: zou stil terugvallen op de tip openen
+    bad = preview(client, hub, fork_key="t1")
+    assert bad["ready_for_install"] is False and bad["fork_poort"]["reden_code"] == "commit_ontbreekt"
+
+
+@pytest.mark.parametrize("status", ["mislukt", "loopt", "onbekend"])
+def test_preview_gate_alone_blocks_bad_check_status(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str], status: str
+) -> None:
+    sha = head(measured[1])
+    register(client, hub, sha, status, OWN_DIGEST)
+    assert preview(client, hub)["ready_for_install"] is True
+    bad = preview(client, hub, fork_key="t1", fork_commit=sha)
+    assert bad["ready_for_install"] is False and bad["fork_poort"]["reden_code"] == f"controle_{status}"
+
+
+def test_preview_gate_alone_blocks_passed_check_on_other_commit(
+    ctx: AppContext, client: TestClient, hub: FakeHub, measured: tuple[Path, Path, str]
+) -> None:
+    register(client, hub, "c" * 40, "geslaagd", OWN_DIGEST)
+    assert preview(client, hub)["ready_for_install"] is True
+    bad = preview(client, hub, fork_key="t1", fork_commit=head(measured[1]))
+    assert bad["ready_for_install"] is False and bad["fork_poort"]["reden_code"] == "controle_op_andere_commit"

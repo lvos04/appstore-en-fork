@@ -111,12 +111,12 @@ def short(sha: str | None) -> str | None:
 
 
 LICENSE_NAMES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING")  # minstens één is verplicht in de fork
-#: herkenning van de upstream-licentie uit de tekst (volgorde telt: AGPL vóór GPL); een onbekende tekst → "onbekend"
+#: herkenning van de upstream-licentie uit de tekst (volgorde telt: AGPL en LGPL vóór GPL); een onbekende tekst → "onbekend"
 LICENSE_MARKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("AGPL-3.0", ("gnu affero general public license", "version 3")),
+    ("LGPL-3.0", ("gnu lesser general public license", "version 3")),
     ("GPL-3.0", ("gnu general public license", "version 3")),
     ("GPL-2.0", ("gnu general public license", "version 2")),
-    ("LGPL-3.0", ("gnu lesser general public license", "version 3")),
     ("Apache-2.0", ("apache license", "version 2.0")),
     ("MIT", ("permission is hereby granted, free of charge",)),
     ("MPL-2.0", ("mozilla public license", "2.0")),
