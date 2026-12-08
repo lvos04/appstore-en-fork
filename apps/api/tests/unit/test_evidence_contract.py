@@ -54,7 +54,7 @@ NOT_VALIDATED = {
 VALIDATION_WORK = {"Sim-getest", "Unit-getest", "Intel-iGPU-getest (ontwikkelmachine)", "Niet getest", *NOT_VALIDATED}
 VALIDATION_TEST = {"Sim-geslaagd", "Sim-mislukt", "Niet getest", *NOT_VALIDATED}
 FIELDS = {"id", "status", "validatie", "bewijs", "blokkade", "opmerking", "repo", "bijgewerkt"}
-CONTRACT_POINT = re.compile(r"C1\.3-ASF-\d{2}|C1\.3-ALG-\d{2}|C1\.2-[A-Z0-9]+")
+CONTRACT_POINT = re.compile(r"C1\.3-ASF-\d{2}|C1\.3-ALG-\d{2}|C1\.3-ASM-\d{2}|C1\.2-[A-Z0-9]+")
 REVIEW = re.compile(r"REVIEW-appstore-en-fork-[a-z0-9][a-z0-9.-]*")
 NIET_GEVALIDEERD = re.compile(r"NIET GEVALIDEERD \([^)]*\)")
 

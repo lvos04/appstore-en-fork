@@ -119,6 +119,20 @@ def _publisher_check(
     return "verified", None
 
 
+def _other_producer(db: Session, app_id: str, kind: str) -> str | None:
+    """App-id van een andere geldige catalogusapp met ``model_app.kind == kind`` (contract §9: één producent per soort)."""
+    return db.scalar(
+        select(CatalogEntry.app_id)
+        .join(ManifestVersion, ManifestVersion.id == CatalogEntry.latest_version_id)
+        .where(
+            CatalogEntry.status == "valid",
+            CatalogEntry.app_id != app_id,
+            ManifestVersion.manifest["model_app"]["kind"].as_string() == kind,
+        )
+        .limit(1)
+    )
+
+
 def record_manifest(
     db: Session,
     source: CatalogSource,
@@ -140,6 +154,17 @@ def record_manifest(
                 f"App {report.app_id!r} hoort bij een andere catalogusbron; deze bron mag hem niet overschrijven.",
             )
         )
+    if manifest is not None and manifest.model_app is not None:
+        rival = _other_producer(db, manifest.app_id, manifest.model_app.kind)
+        if rival is not None:
+            extra.append(
+                error(
+                    "model_app_tweede_producent",
+                    "model_app.kind",
+                    f"Er is al een model-app voor soort {manifest.model_app.kind!r} ({rival}); hooguit één producent per "
+                    "modelsoort in de catalogus. Haal die eerst weg of kies een andere soort.",
+                )
+            )
     if extra:
         report = build_report(data, [*report.findings, *extra], report.manifest_sha256)
         manifest = None

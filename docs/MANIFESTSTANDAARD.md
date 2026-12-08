@@ -525,3 +525,24 @@ iets mee geïnstalleerd of herinstalleerd. Een app via *Install via YAML* (compo
 | `dependency_optional_missing` | Optionele afhankelijkheid is niet geïnstalleerd. |
 | `dependency_version_unknown` | Versie van een afhankelijkheid is onbekend. |
 | `dependency_version_too_low` | Versie van een afhankelijkheid is te laag. |
+
+## Model-apps (`model_app`, contract 1.4 §9, E-003)
+
+Optioneel topniveaublok voor de optionele model-apps; bij gewone apps ontbreekt het en verandert er niets.
+Velden: `kind` (verplicht: `stt`, `tts`, `llm`, `mt` of `embeddings`), `default_enabled` (verplicht, altijd `false`),
+`allow_egress` (verplicht, altijd `false`) en `gpu_required` (standaard `false`). Onbekende sleutels zijn een fout.
+Voorbeeld: `model_app: {kind: stt, default_enabled: false, allow_egress: false, gpu_required: false}`; een volledig,
+geldig voorbeeld zonder GPU staat in `apps/api/tests/fixtures/manifests/valid-model-app.manifest.yaml`.
+
+| Code | Betekenis |
+|---|---|
+| `model_app_default_enabled` | `default_enabled` is `true`; een model-app is standaard uit. |
+| `model_app_egress` | `allow_egress` is `true`; een model-app mag geen uitgaand verkeer nodig hebben. |
+| `model_app_gpu_zonder_d08` | GPU gevraagd (`gpu_required`, `privileges.gpu` of `custom_app.gpu`) zonder `D08` in `decisions_required`. |
+| `model_app_image_ontbreekt` | Geen `image`: een model-app is een Custom App. |
+| `model_app_tag_beweegt` | De tag is `latest` of verschuift mee; gebruik een vaste versie. |
+| `model_app_digest_ontbreekt` | Geen image-digest (`@sha256:...`), ook niet bij een eigen image. |
+| `model_app_adres` | Een IP-adres in env, parameterwaarde of catalogus-waarde is niet loopback, RFC 1918 of ULA (`fc00::/7`); `100.64.0.0/10`, `0.0.0.0` en openbare adressen zijn fout. |
+| `model_app_tweede_producent` | Catalogusregel: er is al een andere geldige model-app met dezelfde `kind`; het tweede manifest wordt geweigerd met die reden, het eerste blijft geldig. |
+
+In de catalogus (`GET /catalog/v1/entries`) staat het blok als `model_app` bij de vermelding: optioneel en standaard uit.

@@ -176,6 +176,8 @@ def entry_out(e: CatalogEntry, latest: ManifestVersion | None, source: CatalogSo
         "source": {"id": str(source.id), "name": source.name, "kind": source.kind} if source else None,
         "latest_version": version_summary(latest) if latest else None,
         "description_nl": (latest.manifest or {}).get("description_nl") if latest else None,
+        # model-apps: optioneel en standaard uit (contract §9); None bij gewone apps
+        "model_app": (latest.manifest or {}).get("model_app") if latest else None,
         "updated_at": iso(e.updated_at),
         "created_at": iso(e.created_at),
     }

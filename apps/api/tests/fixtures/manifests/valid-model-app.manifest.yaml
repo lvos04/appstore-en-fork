@@ -1,0 +1,59 @@
+# TESTFIXTURE (contract §9, E-003) — fictieve model-app zonder GPU; image, digest en versie zijn testwaarden.
+# Toont: optioneel, standaard uit, geen uitgaand verkeer, luistert alleen op loopback; doet niets tot een dienst haar gebruikt.
+manifest_version: "1"
+app_id: voorbeeld-stt
+name: Voorbeeld spraakherkenning
+owner_repo: lvos04/appstore-en-fork
+category: ai
+description_nl: Fictieve optionele model-app (spraakherkenning, standaard uit, zonder GPU) voor de validatortests.
+version: "1.0.0"
+install: {method: custom_app}
+image:
+  repository: docker.io/library/voorbeeld-stt
+  tag: "1.0.0"
+  digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+custom_app:
+  storage:
+    - {name: cache, type: tmpfs, tmpfs_size_mib: 256}
+  env: []
+  resources: {cpus: 2, memory_mib: 2048}
+  gpu: none
+  run_as: {mode: custom, user: 568, group: 568}
+  timezone: {param: timezone}
+  restart_policy: unless-stopped
+parameters:
+  - {name: stt_port, type: port, source: default, default: 30998, required: true, description_nl: Poort van de model-app.}
+  - {name: timezone, type: timezone, source: wizard, required: true, description_nl: Tijdzone van de NAS.}
+storage:
+  - {name: cache, mount: /cache, kind: scratch, required_dataset_role: null}
+network:
+  ports:
+    - {name: api, container_port: 9000, host_port: {param: stt_port}, protocol: tcp}
+  host_network: false
+  host_network_reason: null
+privileges: {privileged: false, cap_add: [], devices: [], gpu: none}
+privilege_reason: >-
+  Upstream-image als Custom App. Restrisico: het formulier zet geen no-new-privileges; zonder
+  no-new-privileges kan een setuid-programma binnen de container root worden.
+healthcheck:
+  type: http
+  path: /healthz
+  port: api
+  interval_s: 30
+  timeout_s: 5
+  retries: 3
+  monitor: {pad: /healthz, verwachte_status: 200, timeout_s: 5, interval_s: 60}
+backup:
+  db_export: {method: none}
+  snapshot_datasets: []
+  rpo: PT24H
+  rto: PT4H
+dependencies: []
+sso: none
+risk: {install: R2, update: R2, uninstall: R2}
+upgrade: {migrations: false, tag_only_rollback_safe: true}
+decisions_required: []
+docs: [B08_APPSTORE_LIFECYCLE]
+validation_status: unvalidated
+compatibility: {truenas_min_version: "24.10.2.2", truenas_max_version: null, ix_app_min_version: "1.2.0"}
+model_app: {kind: stt, default_enabled: false, allow_egress: false, gpu_required: false}
