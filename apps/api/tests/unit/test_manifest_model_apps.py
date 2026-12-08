@@ -82,3 +82,53 @@ def test_unknown_kind_and_unknown_key_invalid() -> None:
 def test_ex47_stays_red() -> None:
     report, model, _ = validate_text((FIXTURES / "manifests" / "ex47-privileged-hostmount.manifest.yaml").read_bytes())
     assert not report.valid and model is None
+
+
+def _write(tmp_path: Any, name: str, kind: str) -> str:
+    import yaml
+
+    data = fx()
+    data["app_id"] = name
+    data["model_app"]["kind"] = kind
+    path = tmp_path / f"{name}.manifest.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return str(path)
+
+
+def test_cli_two_producers_same_kind_fail(tmp_path: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    from appstore.manifest.cli import main
+
+    a, b = _write(tmp_path, "stt-een", "stt"), _write(tmp_path, "stt-twee", "stt")
+    assert main(["validate", "--strict", a, b]) == 1
+    assert "model_app_tweede_producent" in capsys.readouterr().out
+    assert main(["validate", "--strict", "--format", "json", a, b]) == 1
+    assert "model_app_tweede_producent" in capsys.readouterr().out
+
+
+def test_cli_two_kinds_pass_and_single_file_unchanged(tmp_path: Any) -> None:
+    from appstore.manifest.cli import main
+
+    a, b = _write(tmp_path, "stt-een", "stt"), _write(tmp_path, "tts-een", "tts")
+    assert main(["validate", "--strict", a, b]) == 0
+    assert main(["validate", "--strict", a]) == 0
+
+
+@pytest.mark.parametrize("d08", [True, False])
+@pytest.mark.parametrize("where", ["privileges", "custom_app"])
+def test_gpu_asked_without_gpu_required_is_refused(where: str, d08: bool) -> None:
+    data = fx()
+    if where == "privileges":
+        data["privileges"]["gpu"] = "intel_render"
+    else:
+        data["custom_app"]["gpu"] = "intel_render"
+    if d08:
+        data["decisions_required"] = ["D08"]
+    found = codes(data)
+    assert "model_app_gpu_niet_verklaard" in found
+    assert ("model_app_gpu_zonder_d08" in found) is (not d08)
+
+
+def test_model_app_without_image_is_refused() -> None:
+    data = copy.deepcopy(load_fixture("valid-catalog.manifest.yaml"))
+    data["model_app"] = {"kind": "stt", "default_enabled": False, "allow_egress": False}
+    assert "model_app_image_ontbreekt" in codes(data)

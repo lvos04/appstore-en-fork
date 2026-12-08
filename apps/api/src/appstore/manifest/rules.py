@@ -1459,7 +1459,14 @@ class _Rules:
                 "model_app.allow_egress",
                 "Een model-app mag geen uitgaand verkeer nodig hebben: allow_egress moet false zijn.",
             )
-        gpu = ma.gpu_required or m.privileges.gpu != "none" or (m.custom_app is not None and m.custom_app.gpu != "none")
+        gpu_asked = m.privileges.gpu != "none" or (m.custom_app is not None and m.custom_app.gpu != "none")
+        if gpu_asked and not ma.gpu_required:
+            self.err(
+                "model_app_gpu_niet_verklaard",
+                "model_app.gpu_required",
+                "Een GPU-aanvraag (privileges.gpu of custom_app.gpu) vereist gpu_required: true in model_app.",
+            )
+        gpu = ma.gpu_required or gpu_asked
         if gpu and "D08" not in m.decisions_required:
             self.err(
                 "model_app_gpu_zonder_d08",
@@ -1488,8 +1495,9 @@ class _Rules:
                     self.err(
                         "model_app_adres",
                         path,
-                        f"Adres {ip} is niet toegestaan voor een model-app: alleen loopback, RFC 1918 of ULA (fc00::/7); "
-                        "nooit 100.64.0.0/10, 0.0.0.0 of een openbaar adres.",
+                        f"IP-literaal {ip} in env, parameterwaarde of catalogus-value is niet toegestaan (§1): alleen loopback, "
+                        "RFC 1918 of ULA (fc00::/7); nooit 100.64.0.0/10, 0.0.0.0 of een openbaar adres. Let op: de "
+                        "gepubliceerde host-poortbinding (host_ips) wordt hier niet getoetst (open contractpunt).",
                     )
 
     # -- accounts (aanvulling C-12, ADR-0016 W1, ADR-0023 besluit 1)

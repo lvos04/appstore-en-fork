@@ -538,11 +538,12 @@ geldig voorbeeld zonder GPU staat in `apps/api/tests/fixtures/manifests/valid-mo
 |---|---|
 | `model_app_default_enabled` | `default_enabled` is `true`; een model-app is standaard uit. |
 | `model_app_egress` | `allow_egress` is `true`; een model-app mag geen uitgaand verkeer nodig hebben. |
+| `model_app_gpu_niet_verklaard` | `privileges.gpu` of `custom_app.gpu` vraagt een GPU terwijl `gpu_required` `false` is; verklaar de behoefte in `model_app` (`gpu_required: true`, met `D08`). |
 | `model_app_gpu_zonder_d08` | GPU gevraagd (`gpu_required`, `privileges.gpu` of `custom_app.gpu`) zonder `D08` in `decisions_required`. |
 | `model_app_image_ontbreekt` | Geen `image`: een model-app is een Custom App. |
 | `model_app_tag_beweegt` | De tag is `latest` of verschuift mee; gebruik een vaste versie. |
 | `model_app_digest_ontbreekt` | Geen image-digest (`@sha256:...`), ook niet bij een eigen image. |
-| `model_app_adres` | Een IP-adres in env, parameterwaarde of catalogus-waarde is niet loopback, RFC 1918 of ULA (`fc00::/7`); `100.64.0.0/10`, `0.0.0.0` en openbare adressen zijn fout. |
-| `model_app_tweede_producent` | Catalogusregel: er is al een andere geldige model-app met dezelfde `kind`; het tweede manifest wordt geweigerd met die reden, het eerste blijft geldig. |
+| `model_app_adres` | Controleert IP-literalen in env, parameterwaarden en catalogus-values volgens §1: niet loopback, RFC 1918 of ULA (`fc00::/7`) is fout (`100.64.0.0/10`, `0.0.0.0`, openbaar). Let op: de gepubliceerde host-poortbinding (`host_ips`) blijft in de vertaling leeg en wordt niet beperkt (open contractpunt, D03); ULA omvat ook de IPv6-reeks van Tailscale. |
+| `model_app_tweede_producent` | Catalogusregel: er is al een andere geldige model-app met dezelfde `kind`; het tweede manifest wordt geweigerd met die reden, het eerste blijft geldig. `jl-manifest validate` met meerdere bestanden geeft dezelfde code bij twee producenten van één `kind`. |
 
 In de catalogus (`GET /catalog/v1/entries`) staat het blok als `model_app` bij de vermelding: optioneel en standaard uit.

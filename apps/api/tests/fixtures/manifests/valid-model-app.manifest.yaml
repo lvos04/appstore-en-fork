@@ -1,5 +1,6 @@
 # TESTFIXTURE (contract §9, E-003) — fictieve model-app zonder GPU; image, digest en versie zijn testwaarden.
-# Toont: optioneel, standaard uit, geen uitgaand verkeer, luistert alleen op loopback; doet niets tot een dienst haar gebruikt.
+# Toont: optioneel, standaard uit, geen uitgaand verkeer. De validator controleert IP-literalen in env, parameterwaarden en
+# catalogus-values; de gepubliceerde poort (host_ips) blijft leeg tot een contract-/D03-besluit; doet niets tot een dienst haar gebruikt.
 manifest_version: "1"
 app_id: voorbeeld-stt
 name: Voorbeeld spraakherkenning
