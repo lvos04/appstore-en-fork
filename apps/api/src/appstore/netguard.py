@@ -36,9 +36,20 @@ class ForbiddenAddressError(httpcore.ConnectError):
     """Het (opgeloste) adres valt in een verboden bereik; er is geen verbinding gemaakt."""
 
 
+def public_only_reason(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str | None:
+    """Strikte regel voor verkeer dat alleen naar internet mag (forkregister): alles wat niet wereldwijd routeerbaar is
+    (privé, CGNAT ``100.64.0.0/10``, ULA, loopback, link-local, gereserveerd), ook als IPv4-mapped IPv6."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return None if ip.is_global else "niet-openbaar"
+
+
 class GuardedBackend(httpcore.SyncBackend):
-    def __init__(self, *, allow_loopback: bool = False, resolver: Resolver | None = None) -> None:
-        self.allow_loopback = allow_loopback
+    def __init__(
+        self, *, allow_loopback: bool = False, resolver: Resolver | None = None, public_only: bool = False
+    ) -> None:
+        self.public_only = public_only
+        self.allow_loopback = allow_loopback and not public_only  # de Hub-vlag hoort niet bij forkverkeer
         self.resolver = resolver or _resolve
 
     def connect_tcp(
@@ -64,7 +75,10 @@ class GuardedBackend(httpcore.SyncBackend):
                 ip = ipaddress.ip_address(address)
             except ValueError:
                 continue
-            if reason := forbidden_ip(ip, allow_loopback=self.allow_loopback):
+            reason = forbidden_ip(ip, allow_loopback=self.allow_loopback)
+            if not reason and self.public_only:
+                reason = public_only_reason(ip)
+            if reason:
                 log.warning("verbinding geweigerd: %s wijst naar een %s-adres (contract §3.2)", host, reason)
                 last = ForbiddenAddressError(f"{host} wijst naar een verboden adres ({reason})")
                 continue
@@ -77,7 +91,9 @@ class GuardedBackend(httpcore.SyncBackend):
         raise last
 
 
-def guarded_transport(*, allow_loopback: bool, resolver: Resolver | None = None) -> httpx.HTTPTransport:
+def guarded_transport(
+    *, allow_loopback: bool, resolver: Resolver | None = None, public_only: bool = False
+) -> httpx.HTTPTransport:
     """``httpx.HTTPTransport`` zonder proxy uit de omgeving, met :class:`GuardedBackend` als netwerklaag."""
     transport = httpx.HTTPTransport(trust_env=False)
     old = transport._pool
@@ -88,6 +104,6 @@ def guarded_transport(*, allow_loopback: bool, resolver: Resolver | None = None)
         keepalive_expiry=old._keepalive_expiry,
         http1=True,
         http2=False,
-        network_backend=GuardedBackend(allow_loopback=allow_loopback, resolver=resolver),
+        network_backend=GuardedBackend(allow_loopback=allow_loopback, resolver=resolver, public_only=public_only),
     )
     return transport

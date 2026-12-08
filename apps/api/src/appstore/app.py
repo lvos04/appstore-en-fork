@@ -107,7 +107,8 @@ class BodyLimit:
         )
 
 
-def default_http_factory(settings: Settings) -> Callable[[], httpx.Client]:
+def default_http_factory(settings: Settings, *, public_only: bool = False) -> Callable[[], httpx.Client]:
+    """``public_only``: alleen openbare adressen (forkmetingen); de Hub-loopbackvlag geldt dan niet."""
     timeout = httpx.Timeout(settings.read_timeout, connect=settings.connect_timeout)
 
     def factory() -> httpx.Client:
@@ -117,7 +118,7 @@ def default_http_factory(settings: Settings) -> Callable[[], httpx.Client]:
             timeout=timeout,
             follow_redirects=False,
             trust_env=False,
-            transport=guarded_transport(allow_loopback=settings.allow_loopback_hub),
+            transport=guarded_transport(allow_loopback=settings.allow_loopback_hub, public_only=public_only),
             headers={"User-Agent": f"{APP_ID}/{__version__}"},
         )
 

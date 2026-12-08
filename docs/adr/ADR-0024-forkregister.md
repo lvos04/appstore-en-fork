@@ -20,8 +20,11 @@ repo te schrijven en zonder toegangssleutel. Besluit Z-01 staat open: er pusht n
    gelezen; elk ander veld wordt genegeerd en nergens bewaard of getoond. Antwoorden hebben vaste velden.
 3. **Bronnen.** `https` (en `http` en lokale paden alleen met `APPSTORE_ALLOW_INSECURE_SOURCES`, voor tests), alleen
    hosts uit `APPSTORE_FORK_HOSTS` (standaard `github.com` en `raw.githubusercontent.com`), nooit een redirect, tijds- en
-   groottegrenzen, adresbereiken bij elke verbinding via `netguard` (DNS-rebinding). Lokale bronnen worden uit het
-   objectenarchief gelezen, nooit uit de werkmap; een symlink als pad of bronbestand wordt geweigerd (V-095).
+   groottegrenzen, adresbereiken bij elke verbinding via `netguard` (DNS-rebinding). Forkverkeer gebruikt `public_only=True`: alleen
+   wereldwijd routeerbare adressen (geen privé, CGNAT `100.64.0.0/10`, ULA, loopback, link-local, IPv4-mapped); de
+   Hub-vlag `APPSTORE_ALLOW_LOOPBACK_HUB` geldt daar niet. De afgeleide ruwe host valt ook onder de witte lijst. Lokale bronnen worden uit het
+   objectenarchief gelezen, nooit uit de werkmap; een symlink in het pad, een `.git`-bestand (`gitdir:`), `objects/info/alternates` of een symlink als bronbestand wordt
+   geweigerd (V-095).
 4. **Uitkomsten.** `bij`, `achter` (aantal commits na de pin), `afwijkend` (https: de tips verschillen, het aantal is
    onbekend), `geschiedenis_herschreven` (de pin bestaat niet meer of de tip mist pin-commits; nooit stil "0 achter") en
    `onbekend` (storing). Bij een storing blijft de vorige stand staan met de leeftijd erbij en wordt de status nooit

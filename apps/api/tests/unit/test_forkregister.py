@@ -218,14 +218,17 @@ def test_url_outside_the_whitelist_is_refused(tmp_path: Path, url: str, code: st
 
 # ------------------------------------------------------------------------------------------ http-bron (simulator)
 def http_factory(
-    *, resolver: Callable[[str, int], list[tuple[Any, ...]]] | None = None, loopback: bool = True
+    *,
+    resolver: Callable[[str, int], list[tuple[Any, ...]]] | None = None,
+    loopback: bool = True,
+    public_only: bool = False,
 ) -> Callable[[], httpx.Client]:
     def factory() -> httpx.Client:
         return httpx.Client(
             timeout=5,
             follow_redirects=False,
             trust_env=False,
-            transport=guarded_transport(allow_loopback=loopback, resolver=resolver),
+            transport=guarded_transport(allow_loopback=loopback, resolver=resolver, public_only=public_only),
         )
 
     return factory
@@ -339,6 +342,46 @@ def test_dns_rebinding_second_connection_to_an_internal_address_is_refused(tmp_p
     assert any("/fork/info/refs" in r for r in sim.requests)
 
 
+NON_PUBLIC = ["10.0.0.1", "172.16.0.1", "192.168.1.10", "100.64.0.1", "fd00::1", "::ffff:10.0.0.1", "127.0.0.1"]
+
+
+def _family(addr: str) -> int:
+    return socket.AF_INET6 if ":" in addr else socket.AF_INET
+
+
+@pytest.mark.parametrize("addr", NON_PUBLIC)
+def test_public_only_refuses_non_public_addresses_on_first_connection(tmp_path: Path, sim: GitSim, addr: str) -> None:
+    name = f"git.example.test:{sim.port}"
+    answers = iter([addr])
+    factory = http_factory(
+        resolver=lambda h, p: [(_family(addr), socket.SOCK_STREAM, 6, "", (next(answers), p))],
+        loopback=True,  # de Hub-vlag mag forkverkeer nooit naar loopback laten
+        public_only=True,
+    )
+    with pytest.raises(fr.ForkError) as exc:
+        fr.measure(fork_row(f"http://{name}/fork"), settings(tmp_path, name), factory)
+    assert exc.value.code == "adres_verboden" and sim.requests == []
+
+
+@pytest.mark.parametrize("addr", NON_PUBLIC)
+def test_public_only_refuses_dns_rebinding_on_second_connection(monkeypatch: pytest.MonkeyPatch, addr: str) -> None:
+    """De naam wordt bij elke verbinding opnieuw opgelost: eerst openbaar (de echte verbinding is vervangen), dan niet."""
+    import httpcore
+
+    from appstore.netguard import ForbiddenAddressError, GuardedBackend
+
+    monkeypatch.setattr(httpcore.SyncBackend, "connect_tcp", lambda self, *a, **k: "verbonden")
+    answers = iter(["93.184.216.34", addr])
+    backend = GuardedBackend(
+        public_only=True,
+        allow_loopback=True,
+        resolver=lambda h, p: [(_family(a), socket.SOCK_STREAM, 6, "", (a, p)) for a in [next(answers)]],
+    )
+    assert backend.connect_tcp("git.example.test", 443) == "verbonden"
+    with pytest.raises(ForbiddenAddressError):
+        backend.connect_tcp("git.example.test", 443)
+
+
 # ------------------------------------------------------------------------------------------ plannen en bewaren
 def test_due_respects_not_before_request_and_interval(tmp_path: Path) -> None:
     now = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
@@ -354,3 +397,40 @@ def test_due_respects_not_before_request_and_interval(tmp_path: Path) -> None:
     row.not_before = now + timedelta(seconds=10)
     assert not fr.due(row, on, now)  # Retry-After/tussentijd gaat voor een verzoek
     assert fr.due(row, on, now + timedelta(seconds=11))
+
+
+# ------------------------------------------------------------------------------------------ A1/A2
+def test_parent_directory_symlink_is_refused(tmp_path: Path, pair: tuple[Path, Path, str]) -> None:
+    _, fork, _ = pair
+    (tmp_path / "linkdir").symlink_to(fork.parent)
+    with pytest.raises(fr.ForkError) as exc:
+        fr.LocalSource(str(tmp_path / "linkdir" / fork.name))
+    assert exc.value.code == "pad_ontsnapt"
+
+
+def test_git_file_with_gitdir_is_refused(tmp_path: Path, pair: tuple[Path, Path, str]) -> None:
+    _, fork, _ = pair
+    d = tmp_path / "wrapper"
+    d.mkdir()
+    (d / ".git").write_text(f"gitdir: {fork / '.git'}\n")
+    with pytest.raises(fr.ForkError) as exc:
+        fr.LocalSource(str(d))
+    assert exc.value.code == "pad_ontsnapt"
+
+
+def test_alternates_are_refused(tmp_path: Path, pair: tuple[Path, Path, str]) -> None:
+    _, fork, _ = pair
+    info = fork / ".git" / "objects" / "info"
+    info.mkdir(parents=True, exist_ok=True)
+    (info / "alternates").write_text("/elders/objects\n")
+    with pytest.raises(fr.ForkError) as exc:
+        fr.LocalSource(str(fork))
+    assert exc.value.code == "pad_ontsnapt"
+
+
+def test_derived_raw_host_is_checked_against_the_whitelist(tmp_path: Path) -> None:
+    s = settings(tmp_path, "github.com")  # raw.githubusercontent.com ontbreekt
+    src = fr.HttpSource("https://github.com/x/y", httpx.Client(), s)
+    with pytest.raises(fr.ForkError) as exc:
+        src.read("a" * 40, "baseline.json")
+    assert exc.value.code == "host_niet_toegestaan"

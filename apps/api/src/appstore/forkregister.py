@@ -212,9 +212,10 @@ def _pick(refs: dict[str, str], ref: str) -> str:
 
 
 class HttpSource:
-    def __init__(self, url: str, client: httpx.Client) -> None:
+    def __init__(self, url: str, client: httpx.Client, settings: Settings) -> None:
         self.url = url.rstrip("/").removesuffix(".git")
         self.client = client
+        self.settings = settings
 
     def _get(self, url: str, max_bytes: int) -> bytes:
         try:
@@ -255,6 +256,7 @@ class HttpSource:
             url = f"https://raw.githubusercontent.com{parts.path}/{commit}/{rel}"
         else:  # Forgejo/Gitea
             url = f"{self.url}/raw/commit/{commit}/{rel}"
+        check_url(url, self.settings)  # de afgeleide ruwe host valt ook onder de witte lijst
         return self._get(url, MAX_BASELINE_BYTES)
 
     def counts(self, pinned: str, tip: str) -> tuple[int, int] | None:
@@ -270,8 +272,16 @@ class LocalSource:
         from dulwich.repo import Repo
 
         path = url.removeprefix("file://")
-        if not os.path.isabs(path) or os.path.islink(path) or os.path.islink(os.path.join(path, ".git")):
+        if not os.path.isabs(path) or os.path.realpath(path) != os.path.normpath(path):
             raise ForkError("pad_ontsnapt", "Een lokale bron mag geen symlink zijn.")
+        git = os.path.join(path, ".git")
+        gitdir = git if os.path.lexists(git) else path  # bare repo: de map zelf
+        if (
+            os.path.islink(gitdir)
+            or not os.path.isdir(gitdir)
+            or os.path.lexists(os.path.join(gitdir, "objects", "info", "alternates"))
+        ):
+            raise ForkError("pad_ontsnapt", "Een lokale bron moet een eigen git-map zijn, zonder verwijzingen elders.")
         try:
             self.repo: Any = Repo(path)  # dulwich is hier ongetypeerd (bytes-namen)
         except (NotGitRepository, OSError) as exc:
@@ -349,7 +359,7 @@ def _open(url: str, settings: Settings, get_client: Callable[[], httpx.Client]) 
     check_url(url, settings)
     if _is_local(url, settings):
         return LocalSource(url)
-    return HttpSource(url, get_client())
+    return HttpSource(url, get_client(), settings)
 
 
 def measure(row: ForkRepo, settings: Settings, http_factory: Callable[[], httpx.Client]) -> Measured:

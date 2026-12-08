@@ -32,6 +32,7 @@ class AppContext:
     http_factory: Any  # Callable[[], httpx.Client]
     store: HubLinkStore
     hub: HubLinkClient
+    fork_http_factory: Any = None  # alleen openbare adressen; None = standaard strikte factory
 
 
 def ctx(request: Request) -> AppContext:

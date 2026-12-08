@@ -200,8 +200,10 @@ def periodic_import(c: AppContext) -> dict[str, Any] | None:
 def periodic_fork_measurements(c: AppContext) -> int:
     """B08-005: forks volgen (alleen lezen; minimale tussentijd en ``Retry-After`` gelden). Een storing verandert de
     vorige stand niet, behalve dat de status "onbekend" wordt."""
+    from .app import default_http_factory
+
     with c.sessions() as db:
-        return measure_due(db, c.settings, c.http_factory)
+        return measure_due(db, c.settings, c.fork_http_factory or default_http_factory(c.settings, public_only=True))
 
 
 def startup(c: AppContext) -> None:
