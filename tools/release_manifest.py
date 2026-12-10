@@ -6,7 +6,7 @@ ingevuld treedt die waarschuwing niet meer op; de acceptatie wordt daarom uit ``
 faalt ``jl-manifest validate --strict`` terecht op ``accepted_finding_unused``). Tekstbewerking, zodat de commentaren
 van het manifest blijven staan.
 
-    python tools/release_manifest.py <bron.yaml> <doel.yaml> --version 0.1.0 --digest sha256:<64 hex> --commit <40 hex>
+    python tools/release_manifest.py <bron.yaml> <doel.yaml> --version 0.1.0 --digest sha256:<64 hex> --commit <40 hex> [--replace-existing]
 """
 
 from __future__ import annotations
@@ -49,11 +49,24 @@ def _drop_pending_acceptance(text: str) -> str:
     return "".join(out)
 
 
-def make_release_manifest(source: str, *, version: str, digest: str, commit: str) -> str:
+# Bij --replace-existing: een lege of al ingevulde digest/bron-commit (bronmanifest van een eerdere release).
+_DIGEST_LINE = re.compile(r'^  digest: (?:null|"sha256:[0-9a-f]{64}")$', re.MULTILINE)
+_COMMIT_LINE = re.compile(r'^  source_commit: (?:null|"[0-9a-f]{40}")$', re.MULTILINE)
+
+
+def make_release_manifest(
+    source: str, *, version: str, digest: str, commit: str, replace_existing: bool = False
+) -> str:
     if not DIGEST.match(digest) or not COMMIT.match(commit):
         raise ValueError("digest of commit heeft niet de verwachte vorm")
     if f'tag: "{version}"' not in source:
         raise ValueError("manifest-tag ≠ releaseversie")
+    if replace_existing:
+        out, n_digest = _DIGEST_LINE.subn(f'  digest: "{digest}"', source, count=1)
+        out, n_commit = _COMMIT_LINE.subn(f'  source_commit: "{commit}"', out, count=1)
+        if not (n_digest and n_commit):
+            raise ValueError("het bronmanifest mist een digest- of source_commit-regel")
+        return _drop_pending_acceptance(out)
     if "  digest: null" not in source:
         raise ValueError("het bronmanifest heeft al een digest")
     out = source.replace("  digest: null", f'  digest: "{digest}"', 1)
@@ -68,10 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", required=True)
     p.add_argument("--digest", required=True)
     p.add_argument("--commit", required=True)
+    p.add_argument("--replace-existing", action="store_true", help="vervang ook een al ingevulde digest/bron-commit")
     args = p.parse_args(argv)
     try:
         text = make_release_manifest(
-            args.source.read_text(encoding="utf-8"), version=args.version, digest=args.digest, commit=args.commit
+            args.source.read_text(encoding="utf-8"),
+            version=args.version,
+            digest=args.digest,
+            commit=args.commit,
+            replace_existing=args.replace_existing,
         )
     except ValueError as exc:
         print(f"FOUT: {exc}", file=sys.stderr)

@@ -69,3 +69,31 @@ def test_other_acceptances_stay(prerelease_manifest: str) -> None:
     _, model, _ = validate_text(out)
     assert model is not None and [a.code for a in model.accepted_findings] == ["backup_db_export_none"]
     assert "accepted_findings:\n  - code: backup_db_export_none" in out and "- code: digest_pending_release" not in out
+
+
+def test_existing_digest_is_refused_without_replace(own_manifest_text: str) -> None:
+    with pytest.raises(ValueError, match="al een digest"):
+        _tool().make_release_manifest(own_manifest_text, version=RELEASE_VERSION, digest=DIGEST, commit=COMMIT)
+
+
+@pytest.mark.parametrize("fixture", ["own_manifest_text", "prerelease_manifest"])
+def test_replace_existing_overwrites_old_digest_and_commit(fixture: str, request: pytest.FixtureRequest) -> None:
+    src: str = request.getfixturevalue(fixture)
+    old_digest = re.search(r"^  digest: (.+)$", src, re.MULTILINE)
+    old_commit = re.search(r"^  source_commit: (.+)$", src, re.MULTILINE)
+    assert old_digest and old_commit and DIGEST not in src and COMMIT not in src
+    out = _tool().make_release_manifest(
+        src, version=RELEASE_VERSION, digest=DIGEST, commit=COMMIT, replace_existing=True
+    )
+    report, model, _ = validate_text(out)
+    assert report.strict_valid and report.findings == [], report.as_text()
+    assert model is not None and model.image is not None and model.image.digest == DIGEST
+    assert model.provenance.source_commit == COMMIT
+    assert out.count(f'  digest: "{DIGEST}"') == 1 and out.count(f'  source_commit: "{COMMIT}"') == 1
+    assert f"  digest: {old_digest[1]}" not in out and f"  source_commit: {old_commit[1]}" not in out
+
+
+def test_replace_existing_refuses_manifest_without_fields(prerelease_manifest: str) -> None:
+    src = prerelease_manifest.replace("  digest: null", "  digest: kapot", 1)
+    with pytest.raises(ValueError, match="mist"):
+        _tool().make_release_manifest(src, version=RELEASE_VERSION, digest=DIGEST, commit=COMMIT, replace_existing=True)

@@ -67,7 +67,8 @@ jobs:
           PY
           # digest en bron-commit invullen; digest_pending_release is daarna niet meer geaccepteerd (contract 1.3 §9)
           python tools/release_manifest.py deploy/manifest/appstore-en-fork.manifest.yaml \
-            release/appstore-en-fork.manifest.yaml --version "$VERSION" --digest "$DIGEST" --commit "$GITHUB_SHA"
+            release/appstore-en-fork.manifest.yaml --version "$VERSION" --digest "$DIGEST" --commit "$GITHUB_SHA" \
+            --replace-existing
           jl-manifest validate --strict release/appstore-en-fork.manifest.yaml
       - name: GitHub-release
         env:

@@ -48,7 +48,7 @@ jq -n --arg repo "$image" --arg versie "$versie" --arg digest "$digest" --arg sh
 
 # Het bouwbewijs hoort bij Forgejo. Alleen een in het installatieregister bevestigde digest mag naar de NAS.
 kandidaat="$RUNNER_TEMP/kandidaat.manifest.yaml"
-python tools/release_manifest.py "$bron" "$kandidaat" --version "$versie" --digest "$digest" --commit "$GITHUB_SHA"
+python tools/release_manifest.py "$bron" "$kandidaat" --version "$versie" --digest "$digest" --commit "$GITHUB_SHA" --replace-existing
 jl-manifest validate --strict "$kandidaat"
 if installatie_digest=$(docker buildx imagetools inspect "$installatie:$versie" --format '{{json .Manifest}}' |
                        jq -er '.digest') && [[ "$installatie_digest" == "$digest" ]]; then
