@@ -454,7 +454,7 @@
   "status": "Bezig",
   "validatie": "Sim-getest; NIET GEVALIDEERD (echte NAS)",
   "bewijs": "Validator- en catalogusregels voor model-apps getest op testmanifesten (S-P5-72): optioneel blok model_app (kind, default_enabled false, allow_egress false, gpu_required alleen met D08), vaste tag en digest, IP-literalen in env, parameterwaarden en catalogus-values volgens §1 (loopback/RFC 1918/ULA), één producent per kind in de catalogus (ook in jl-manifest validate met meerdere bestanden); apps/api/tests/unit/test_manifest_model_apps.py en apps/api/tests/integration/test_catalog_model_apps.py. S-P5-73: Volledige poort, image en proef groen op de bouwmachine. NIET GEVALIDEERD: installatie en upgrade op de NAS.",
-  "blokkade": "NIET GEVALIDEERD: installatie van een model-app op de NAS en werkelijk bindgedrag van lege host_ips op de NAS met Tailscale.",
+  "blokkade": "NIET GEVALIDEERD (echte NAS): installatie van een model-app op de NAS en werkelijk bindgedrag van lege host_ips op de NAS met Tailscale.",
   "opmerking": "Gepubliceerde poorten laten host_ips leeg: de binding op het luisteradres wordt niet beperkt (open contractpunt, D03). Pins in andere repos pas verzetten na een groene CI-run van de eindcommit.",
   "repo": "appstore-en-fork",
   "bijgewerkt": "2026-12-08"
