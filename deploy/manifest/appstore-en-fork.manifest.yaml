@@ -13,12 +13,12 @@ description_nl: >-
   Appstore-catalogus van het platform: manifeststandaard (B08-001), validatie, catalogusbronnen en
   versiegeschiedenis van manifesten. API-dienst met alleen een kleine Nederlandse statuspagina; alle schermen staan
   in de Hub-UI van ai-server-manager.
-version: "0.1.1"
+version: "0.2.0"
 install:
   method: custom_app
 image:
   repository: ghcr.io/lvos04/appstore-en-fork
-  tag: "0.1.1"
+  tag: "0.2.0"
   digest: "sha256:79e642d2b2a0736282f7c8022ee1b6f178783a19f6fcaa5baa5a23be9e6789b3"
 custom_app:
   storage:

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0] - 2026-12-10
+
+Eindrelease V2 (P5).
+
+- **Model-apps in de manifeststandaard** (stap S-P5-72): optioneel blok `model_app` (soort, standaard uit, egress,
+  GPU-behoefte) met validator- en catalogusregels: vaste tag en digest, GPU alleen met besluit D08 en anders
+  `model_app_gpu_niet_verklaard`, luisteradres alleen loopback of privé, hooguit één producent per soort
+  (`model_app_tweede_producent`). `jl-manifest validate` accepteert meerdere bestanden. EX47 blijft geweigerd.
+- **Forkregister en upstream volgen** (B08-005, EX48 deel; stap S-P5-70; ADR-0024): tabellen `fork_repo` en
+  `fork_measurement` (migratie 0004), routes `GET /catalog/v1/forks`, `…/forks/{key}`, `POST …/forks/{key}/measure`
+  (operator, `Idempotency-Key`) en `…/forks/{key}/measurements`, en een meettaak in de worker (alleen lezen, witte lijst
+  van hosts, geen redirects, `Retry-After` en een minimale tussentijd). Standaard uit (`APPSTORE_FORK_INTERVAL_S`).
+  Getest tegen lokale git-repo's; de echte upstream-repos over internet zijn NIET GEVALIDEERD.
+- **Samenvoegvoorstellen, poort vóór productie en licentiecontrole** (stap S-P5-71): een samenvoegvoorstel is alleen
+  een gegeven (nooit een merge of pull request); de poort hoort bij exact dezelfde volledige commit-SHA met de
+  bijbehorende image-digest (EX48); licentiesignalen, connector-itemtype `fork` en events in het domein `catalog`.
+- **Platformcontract 1.4** (G-35, G-36): `PLATFORM_CONTRACTEN.md` en `CONTRACT_1.4_CONFORMITEIT.md` bytegelijk van
+  ai-server-manager@59e30bf; blokkades dragen het label (echte NAS) vooraan.
+- Installatiemanifest: version en image.tag 0.2.0; de digest blijft die van 0.1.1 tot de releasedigest van 0.2.0 is
+  vastgelegd.
+
 ## 0.1.1
 
 - **Koppelen op een TrueNAS-dataset met preset Apps** (NFSv4-ACL): de app las haar eigen, net geschreven
@@ -12,11 +33,6 @@
 
 ## 0.1.0 — in ontwikkeling (nog niet uitgebracht)
 
-- **Forkregister en upstream volgen** (B08-005, EX48 deel; stap S-P5-70; ADR-0024): tabellen `fork_repo` en
-  `fork_measurement` (migratie 0004), routes `GET /catalog/v1/forks`, `…/forks/{key}`, `POST …/forks/{key}/measure`
-  (operator, `Idempotency-Key`) en `…/forks/{key}/measurements`, en een meettaak in de worker (alleen lezen, witte lijst
-  van hosts, geen redirects, `Retry-After` en een minimale tussentijd). Standaard uit (`APPSTORE_FORK_INTERVAL_S`).
-  Getest tegen lokale git-repo's; de echte upstream-repos over internet zijn NIET GEVALIDEERD.
 - **Catalogusbewijs voor de Hub** (contract 1.3 §8.1 M1; stap S-P2-050d-app): het ondertekende herkomstrecord
   bevat nu `entry_id`, `version_id`, `source.subpath` en `publisher_key_sha256` (volledige SHA-256 over de ruwe
   uitgeverssleutel, alleen bij `verified`). Een entry-ID staat alleen in het record van een toegelaten versie met
