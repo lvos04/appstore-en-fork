@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -31,7 +32,8 @@ MIT = "MIT License\nPermission is hereby granted, free of charge, to any person\
 DIGEST_A = "sha256:" + "a" * 64
 DIGEST_B = "sha256:" + "b" * 64
 OWN_MANIFEST = Path(__file__).resolve().parents[4] / "deploy" / "manifest" / "appstore-en-fork.manifest.yaml"
-OWN_DIGEST = "sha256:79e642d2b2a0736282f7c8022ee1b6f178783a19f6fcaa5baa5a23be9e6789b3"
+# Uit het manifest zelf, zodat een nieuwe releasedigest deze tests niet breekt.
+OWN_DIGEST = yaml.safe_load(OWN_MANIFEST.read_text(encoding="utf-8"))["image"]["digest"]
 PARAMS = {"appdata_path": "/mnt/p1/apps/appstore", "timezone": "Etc/UTC"}
 PATCHES = "| ID | Titel |\n|---|---|\n| Bestanden | `.github/workflows/commands.yml`, `src/kern/` |\n"
 
