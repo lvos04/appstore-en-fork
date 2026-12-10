@@ -43,7 +43,7 @@ jobs:
           path: ai-server-manager
           fetch-depth: 0
           persist-credentials: false
-      - name: Contract 1.3 op de gepinde commit en de bronbranch vergelijken
+      - name: Contract 1.4 op de gepinde commit en de bronbranch vergelijken
         run: python3 tools/contract_kopie.py vergelijk --bron ../ai-server-manager
       - name: Online contractcontrole met Forgejo-leestoegang
         env:

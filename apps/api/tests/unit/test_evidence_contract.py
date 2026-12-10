@@ -11,8 +11,8 @@ EVIDENCE.json:
 - Naast Excel-ID's mogen contractpunten (``C1.3-ASF-<nn>``, ``C1.2-<code>``) en reviews (``REVIEW-appstore-en-fork-…``)
   een eigen regel hebben, met de statussen van het blad Werkpakketten.
 
-Kopieën (kop van het contract, C1.3-ALG-01): ``PLATFORM_CONTRACTEN.md`` en ``CONTRACT_1.3_CONFORMITEIT.md`` zijn
-byte-gelijk aan de bron ``leon/ai-server-manager`` op een vaste bron-commit; nooit lokaal aanpassen.
+Kopieën (kop van het contract, C1.4-ALG-01): ``PLATFORM_CONTRACTEN.md``, ``CONTRACT_1.3_CONFORMITEIT.md`` en
+``CONTRACT_1.4_CONFORMITEIT.md`` zijn byte-gelijk aan de bron ``leon/ai-server-manager`` op een vaste bron-commit; nooit lokaal aanpassen.
 """
 
 from __future__ import annotations
@@ -34,12 +34,15 @@ DOCS = REPO_ROOT / "docs" / "platform-v2"
 EVIDENCE = DOCS / "EVIDENCE.json"
 CONTRACT = DOCS / "PLATFORM_CONTRACTEN.md"
 CONFORMITY = DOCS / "CONTRACT_1.3_CONFORMITEIT.md"
-#: bron-commit in leon/ai-server-manager (branch ccr-c133d7a0-kuz1cv) waarop beide kopieën zijn genomen
-SOURCE_COMMIT = "d392f5277490ba391c346b4b72e7f7a6d9546bc0"
-#: sha256 van docs/platform-v2/PLATFORM_CONTRACTEN.md (contracts 1.3) op SOURCE_COMMIT
-CONTRACT_SHA256 = "5dbb601184f58d9f3af0cd76b1b23f516454768ec17ca70b26cfc00ee6631102"
+CONFORMITY_14 = DOCS / "CONTRACT_1.4_CONFORMITEIT.md"
+#: bron-commit in leon/ai-server-manager (branch ccr-c133d7a0-kuz1cv) waarop de kopieën zijn genomen
+SOURCE_COMMIT = "59e30bf8adae4b8fb97fca3d98ae234c9efb7a0d"
+#: sha256 van docs/platform-v2/PLATFORM_CONTRACTEN.md (contracts 1.4) op SOURCE_COMMIT
+CONTRACT_SHA256 = "bdf7c0db1427988625d4f89861c96d92918142ce022102139a6945adb8f96c38"
 #: sha256 van docs/platform-v2/CONTRACT_1.3_CONFORMITEIT.md op SOURCE_COMMIT
 CONFORMITY_SHA256 = "b5ebba073a8fe8beb715d58e6760feae38e33ad445956d107e64840133dd7924"
+#: sha256 van docs/platform-v2/CONTRACT_1.4_CONFORMITEIT.md op SOURCE_COMMIT
+CONFORMITY_14_SHA256 = "416fc2f6312eaa34c5e5d06d9ea2a0ff22ac92cb47759d4d5a35c3f20377bd22"
 
 STATUS_WORK = {"Niet gestart", "Bezig", "Geblokkeerd", "N.v.t."}  # 'Gereed' nooit in deze bouwomgeving
 STATUS_TEST = {"Niet gestart", "Bezig", "Mislukt", "Geblokkeerd", "N.v.t."}  # 'Geslaagd' nooit
@@ -239,9 +242,9 @@ def test_fixed_validation_list_is_the_table_of_section_11() -> None:
     assert check_item(item) == []
 
 
-def test_contract_copy_is_version_1_3_and_byte_equal_to_the_source() -> None:
+def test_contract_copy_is_version_1_4_and_byte_equal_to_the_source() -> None:
     data = CONTRACT.read_bytes()
-    assert b"Versie: `contracts 1.3`" in data
+    assert b"Versie: `contracts 1.4`" in data
     assert hashlib.sha256(data).hexdigest() == CONTRACT_SHA256, (
         f"PLATFORM_CONTRACTEN.md wijkt af van ai-server-manager@{SOURCE_COMMIT[:12]}; nooit lokaal aanpassen"
     )
@@ -252,6 +255,11 @@ def test_conformity_list_copy_is_byte_equal_to_the_source() -> None:
     assert data.startswith(b"# Conformiteit met contract 1.3")
     assert hashlib.sha256(data).hexdigest() == CONFORMITY_SHA256, (
         f"CONTRACT_1.3_CONFORMITEIT.md wijkt af van ai-server-manager@{SOURCE_COMMIT[:12]}; nooit lokaal aanpassen"
+    )
+    data = CONFORMITY_14.read_bytes()
+    assert data.startswith(b"# Conformiteit met contract 1.4")
+    assert hashlib.sha256(data).hexdigest() == CONFORMITY_14_SHA256, (
+        f"CONTRACT_1.4_CONFORMITEIT.md wijkt af van ai-server-manager@{SOURCE_COMMIT[:12]}; nooit lokaal aanpassen"
     )
 
 
@@ -269,6 +277,7 @@ def test_provenance_file_pins_the_same_source() -> None:
     assert pin["bron_commit"] == SOURCE_COMMIT
     assert pin["bestanden"]["PLATFORM_CONTRACTEN.md"]["sha256"] == CONTRACT_SHA256
     assert pin["bestanden"]["CONTRACT_1.3_CONFORMITEIT.md"]["sha256"] == CONFORMITY_SHA256
+    assert pin["bestanden"]["CONTRACT_1.4_CONFORMITEIT.md"]["sha256"] == CONFORMITY_14_SHA256
 
 
 def _contract_tool() -> Any:
@@ -286,12 +295,17 @@ def test_contract_copy_tool_detects_a_local_change(tmp_path: Any, monkeypatch: p
     tool = _contract_tool()
     docs = tmp_path / "docs"
     docs.mkdir()
-    for name in ("PLATFORM_CONTRACTEN.md", "CONTRACT_1.3_CONFORMITEIT.md", "CONTRACT_HERKOMST.json"):
+    for name in (
+        "PLATFORM_CONTRACTEN.md",
+        "CONTRACT_1.3_CONFORMITEIT.md",
+        "CONTRACT_1.4_CONFORMITEIT.md",
+        "CONTRACT_HERKOMST.json",
+    ):
         (docs / name).write_bytes((DOCS / name).read_bytes())
     monkeypatch.setattr(tool, "DOCS", docs)
     monkeypatch.setattr(tool, "HERKOMST", docs / "CONTRACT_HERKOMST.json")
     assert tool.controleer() == []
-    (docs / "PLATFORM_CONTRACTEN.md").write_bytes(CONTRACT.read_bytes().replace(b"contracts 1.3", b"contracts 1.4", 1))
+    (docs / "PLATFORM_CONTRACTEN.md").write_bytes(CONTRACT.read_bytes().replace(b"contracts 1.4", b"contracts 1.5", 1))
     assert any("PLATFORM_CONTRACTEN.md" in f for f in tool.controleer())
 
 
@@ -309,7 +323,9 @@ def test_online_contractcontrole_op_forgejo(tmp_path: Path, monkeypatch: pytest.
 
     docs = DOCS
     pin = SOURCE_COMMIT
-    pins = dict.fromkeys(["PLATFORM_CONTRACTEN.md", "CONTRACT_1.3_CONFORMITEIT.md"], pin)
+    pins = dict.fromkeys(
+        ["PLATFORM_CONTRACTEN.md", "CONTRACT_1.3_CONFORMITEIT.md", "CONTRACT_1.4_CONFORMITEIT.md"], pin
+    )
     tak = "ccr-c133d7a0-kuz1cv"
     gelezen = set()
 
