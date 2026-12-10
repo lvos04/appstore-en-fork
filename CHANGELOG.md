@@ -18,8 +18,8 @@ Eindrelease V2 (P5).
   bijbehorende image-digest (EX48); licentiesignalen, connector-itemtype `fork` en events in het domein `catalog`.
 - **Platformcontract 1.4** (G-35, G-36): `PLATFORM_CONTRACTEN.md` en `CONTRACT_1.4_CONFORMITEIT.md` bytegelijk van
   ai-server-manager@59e30bf; blokkades dragen het label (echte NAS) vooraan.
-- Installatiemanifest: version en image.tag 0.2.0; de digest blijft die van 0.1.1 tot de releasedigest van 0.2.0 is
-  vastgelegd.
+- Installatiemanifest: version en image.tag 0.2.0 met de op GHCR bevestigde releasedigest van 0.2.0 en broncommit
+  f8170a0.
 
 ## 0.1.1
 

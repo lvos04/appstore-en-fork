@@ -14,9 +14,8 @@ PostgreSQL 16 op een unix-socket, API en worker) met één poort en één opslag
 
 ## 0. Voorwaarden
 
-- De image `ghcr.io/lvos04/appstore-en-fork:0.1.1` is anoniem op te halen. Voor `v0.1.1` ontbreekt de GitHub-release
-  met de bijlage `digests.json`. De op GHCR gecontroleerde indexdigest staat in het
-  [installatiemanifest](../manifest/appstore-en-fork.manifest.yaml).
+- De image `ghcr.io/lvos04/appstore-en-fork:0.2.0` is anoniem op te halen. De op GHCR gecontroleerde indexdigest
+  (ook in `digests.json` bij de GitHub-release `v0.2.0`) staat in het [installatiemanifest](../manifest/appstore-en-fork.manifest.yaml).
 - **Publieke image (contract 1.3 §2.1, besluit 3).** Laat de registry-login leeg voor deze image.
   Het ophalen vanuit het Custom App-formulier is op een echte NAS NIET GEVALIDEERD.
 - *Alleen als terugvaloptie:* een registry-login in TrueNAS (Apps → Configuration → Manage Container Images /
@@ -35,7 +34,7 @@ eigen submappen (`postgres`, `secrets`, `backups`) en verder niets.
 |---|---|---|
 | — | Application Name | `appstore-en-fork` |
 | Image Configuration | Repository | `ghcr.io/lvos04/appstore-en-fork` |
-| | Tag | `0.1.1@sha256:79e642d2b2a0736282f7c8022ee1b6f178783a19f6fcaa5baa5a23be9e6789b3` (contract 1.3 §2.2). Weigert het formulier het `@`-teken, vul dan `0.1.1` in. De Hub controleert de digest na installatie (NIET GEVALIDEERD op een echte NAS). **Nooit `latest`.** |
+| | Tag | `0.2.0@sha256:af2b3bca9998e901b9f3c0fc97bd0dc703735f8e65cec53af289e826e64bf84f` (contract 1.3 §2.2). Weigert het formulier het `@`-teken, vul dan `0.2.0` in. De Hub controleert de digest na installatie (NIET GEVALIDEERD op een echte NAS). **Nooit `latest`.** |
 | | Pull Policy | *Pull the image if it is not already present on the host* (`missing`) |
 | Container Configuration | Hostname, Entrypoint, Command | leeg laten |
 | | Timezone | jouw tijdzone (uit de keuzelijst) |
